@@ -27,6 +27,7 @@ const messages = {
     failed: "فشل التنزيل: ",
     foot: "يراقب البرنامج الحافظة أثناء تشغيله لالتقاط روابط HTTP وHTTPS فقط. لا يبدأ أي تنزيل تلقائياً. يدعم التنزيل المتوازي عندما يسمح الخادم بذلك.",
     progress: "التقدم", speed: "السرعة", downloaded: "تم تنزيل",
+    chooseFolder: "اختيار مجلد الحفظ", defaultFolder: "Downloads",
     switch: "English", tasks: "التنزيلات", langName: "ar"
   },
   en: {
@@ -47,6 +48,7 @@ const messages = {
     failed: "Download failed: ",
     foot: "While the app is open, it watches the clipboard for HTTP and HTTPS links only. Downloads never start automatically. Parallel transfers are used when supported by the server.",
     progress: "Progress", speed: "Speed", downloaded: "Downloaded",
+    chooseFolder: "Choose save folder", defaultFolder: "Downloads",
     switch: "العربية", tasks: "Downloads", langName: "en"
   }
 };
@@ -58,6 +60,7 @@ let lastClipboardUrl = "";
 let lastBytes = 0;
 let lastTime = Date.now();
 let currentSpeed = 0;
+let destinationDir = null;
 
 function t(key) { return messages[language][key]; }
 
@@ -89,6 +92,8 @@ function applyLanguage(nextLanguage) {
   document.getElementById("progress-label").textContent = t("progress");
   document.getElementById("speed-label").textContent = t("speed");
   document.getElementById("downloaded-label").textContent = t("downloaded");
+  document.getElementById("choose-folder").textContent = t("chooseFolder");
+  document.getElementById("destination-path").textContent = destinationDir || t("defaultFolder");
   try { localStorage.setItem("download-manager-language", language); } catch { /* Storage may be unavailable. */ }
 }
 
@@ -135,6 +140,15 @@ async function checkClipboard() {
 }
 
 languageToggle.addEventListener("click", () => applyLanguage(language === "ar" ? "en" : "ar"));
+document.getElementById("choose-folder").addEventListener("click", async () => {
+  try {
+    const selected = await window.__TAURI__.dialog.open({ directory: true, multiple: false });
+    if (typeof selected === "string" && selected) {
+      destinationDir = selected;
+      document.getElementById("destination-path").textContent = selected;
+    }
+  } catch (error) { setStatus("failed", String(error)); }
+});
 fileTab.addEventListener("click", () => selectMode("file"));
 videoTab.addEventListener("click", () => selectMode("video"));
 
@@ -163,7 +177,7 @@ startButton.addEventListener("click", async () => {
   lastTime = Date.now();
   currentSpeed = 0;
   try {
-    const taskId = await window.__TAURI__.core.invoke("start_range_download", { url, fileName });
+    const taskId = await window.__TAURI__.core.invoke("start_range_download", { url, fileName, destinationDir });
     setStatus("checking", ` (${taskId})`);
     await refreshTasks();
   } catch (error) {
@@ -241,6 +255,10 @@ window.__TAURI__.event.listen("download-progress", event => {
 let savedLanguage = "ar";
 try { savedLanguage = localStorage.getItem("download-manager-language") || "ar"; } catch { /* Storage may be unavailable. */ }
 applyLanguage(savedLanguage);
+window.__TAURI__.core.invoke("default_download_dir").then(path => {
+  if (!destinationDir) destinationDir = path;
+  document.getElementById("destination-path").textContent = destinationDir;
+}).catch(() => {});
 refreshTasks();
 checkClipboard();
 setInterval(checkClipboard, 1200);
