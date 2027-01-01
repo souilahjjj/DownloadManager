@@ -42,6 +42,34 @@ impl DownloadManagerState {
 fn app_version() -> &'static str { env!("CARGO_PKG_VERSION") }
 
 #[tauri::command]
+async fn delete_download(
+    state: State<'_, Arc<DownloadManagerState>>,
+    task_id: String,
+    delete_file: bool,
+) -> Result<(), String> {
+    let task = {
+        let tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+        let task = tasks.get(&task_id).ok_or_else(|| "Download task was not found.".to_string())?;
+        if task.status != "completed" && task.status != "failed" {
+            return Err("Only completed or failed downloads can be deleted right now.".into());
+        }
+        task.clone()
+    };
+    if delete_file {
+        if let Some(path) = task.path.as_ref() {
+            let file = PathBuf::from(path);
+            if file.exists() {
+                tokio::fs::remove_file(&file).await
+                    .map_err(|e| format!("Could not delete downloaded file: {e}"))?;
+            }
+        }
+    }
+    let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+    tasks.remove(&task_id);
+    Ok(())
+}
+
+#[tauri::command]
 fn default_download_dir() -> Result<String, String> {
     let profile = std::env::var_os("USERPROFILE").ok_or_else(|| "Could not locate the current Windows user profile.".to_string())?;
     let downloads = PathBuf::from(profile).join("Downloads");
@@ -187,7 +215,7 @@ pub fn run() {
             slots: Arc::new(Semaphore::new(3)),
         }))
         .invoke_handler(tauri::generate_handler![
-            app_version, read_clipboard_text, list_downloads, default_download_dir, start_range_download
+            app_version, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");

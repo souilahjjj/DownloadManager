@@ -221,6 +221,25 @@ function renderTasks(tasks) {
     const result = task.path || task.error || task.url;
     detail.textContent = [destination, result].filter(Boolean).join(" · ") + percent;
     card.append(name, status, detail);
+    if (task.status === "completed" || task.status === "failed") {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = language === "ar" ? "حذف السجل والملف" : "Delete record and file";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await window.__TAURI__.core.invoke("delete_download", {
+            taskId: task.id,
+            deleteFile: Boolean(task.path)
+          });
+          await refreshTasks();
+        } catch (error) {
+          remove.disabled = false;
+          setStatus("failed", String(error));
+        }
+      });
+      card.append(remove);
+    }
     list.append(card);
   }
 }
