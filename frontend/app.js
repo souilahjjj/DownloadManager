@@ -26,7 +26,7 @@ const messages = {
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
     failed: "فشل التنزيل: ",
     foot: "يراقب البرنامج الحافظة أثناء تشغيله لالتقاط روابط HTTP وHTTPS فقط. لا يبدأ أي تنزيل تلقائياً. يدعم التنزيل المتوازي عندما يسمح الخادم بذلك.",
-    progress: "التقدم", speed: "السرعة", downloaded: "تم تنزيل",
+    progress: "التقدم", speed: "السرعة", averageSpeed: "المتوسط", downloaded: "تم تنزيل",
     chooseFolder: "اختيار مجلد الحفظ", defaultFolder: "Downloads",
     switch: "English", tasks: "التنزيلات", langName: "ar"
   },
@@ -47,7 +47,7 @@ const messages = {
     downloading: "Downloading…", complete: "Download complete: ",
     failed: "Download failed: ",
     foot: "While the app is open, it watches the clipboard for HTTP and HTTPS links only. Downloads never start automatically. Parallel transfers are used when supported by the server.",
-    progress: "Progress", speed: "Speed", downloaded: "Downloaded",
+    progress: "Progress", speed: "Speed", averageSpeed: "Average", downloaded: "Downloaded",
     chooseFolder: "Choose save folder", defaultFolder: "Downloads",
     switch: "العربية", tasks: "Downloads", langName: "en"
   }
@@ -57,9 +57,7 @@ let language = "ar";
 let currentMode = "file";
 let busy = false;
 let lastClipboardUrl = "";
-let lastBytes = 0;
-let lastTime = Date.now();
-let currentSpeed = 0;
+let speedSamples = new Map();
 let destinationDir = null;
 
 function t(key) { return messages[language][key]; }
@@ -91,6 +89,7 @@ function applyLanguage(nextLanguage) {
   setStatus(currentMode === "video" ? "videoUnavailable" : "ready");
   document.getElementById("progress-label").textContent = t("progress");
   document.getElementById("speed-label").textContent = t("speed");
+  document.getElementById("average-speed-label").textContent = t("averageSpeed");
   document.getElementById("downloaded-label").textContent = t("downloaded");
   document.getElementById("choose-folder").textContent = t("chooseFolder");
   document.getElementById("destination-path").textContent = destinationDir || t("defaultFolder");
@@ -173,9 +172,7 @@ startButton.addEventListener("click", async () => {
   const downloadedText = document.getElementById("downloaded-value");
   progressBar.style.width = "0%";
   progressText.textContent = "0%";
-  lastBytes = 0;
-  lastTime = Date.now();
-  currentSpeed = 0;
+
   try {
     const taskId = await window.__TAURI__.core.invoke("start_range_download", { url, fileName, destinationDir });
     setStatus("checking", ` (${taskId})`);
@@ -267,17 +264,27 @@ window.__TAURI__.event.listen("download-progress", event => {
   if (!data || typeof data !== "object") return;
   refreshTasks();
   const now = Date.now();
-  const elapsed = (now - lastTime) / 1000;
+  const sample = speedSamples.get(data.id) || {
+    startedAt: now,
+    lastAt: now,
+    lastBytes: data.downloaded,
+    current: 0
+  };
+  const elapsed = (now - sample.lastAt) / 1000;
   if (elapsed >= 0.25) {
-    currentSpeed = Math.max(0, data.downloaded - lastBytes) / elapsed;
-    lastBytes = data.downloaded;
-    lastTime = now;
+    sample.current = Math.max(0, data.downloaded - sample.lastBytes) / elapsed;
+    sample.lastBytes = data.downloaded;
+    sample.lastAt = now;
   }
+  const totalElapsed = Math.max(0.001, (now - sample.startedAt) / 1000);
+  const average = data.downloaded / totalElapsed;
+  speedSamples.set(data.id, sample);
   const percent = data.total > 0 ? Math.min(100, data.downloaded / data.total * 100) : 0;
   document.getElementById("progress-bar").style.width = `${percent}%`;
   document.querySelector(".track").setAttribute("aria-valuenow", String(Math.round(percent)));
   document.getElementById("progress-text").textContent = data.total > 0 ? `${percent.toFixed(1)}%` : "—";
-  document.getElementById("speed-value").textContent = `${formatBytes(currentSpeed)}/s`;
+  document.getElementById("speed-value").textContent = `${formatBytes(sample.current)}/s`;
+  document.getElementById("average-speed-value").textContent = `${formatBytes(average)}/s`;
   document.getElementById("downloaded-value").textContent = data.total > 0 ? `${formatBytes(data.downloaded)} / ${formatBytes(data.total)}` : formatBytes(data.downloaded);
 });
 
