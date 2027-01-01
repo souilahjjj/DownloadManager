@@ -163,8 +163,9 @@ startButton.addEventListener("click", async () => {
   lastTime = Date.now();
   currentSpeed = 0;
   try {
-    const savedPath = await window.__TAURI__.core.invoke("start_range_download", { url, fileName });
-    setStatus("complete", savedPath);
+    const taskId = await window.__TAURI__.core.invoke("start_range_download", { url, fileName });
+    setStatus("checking", ` (${taskId})`);
+    await refreshTasks();
   } catch (error) {
     setStatus("failed", String(error));
   } finally {
@@ -182,9 +183,46 @@ function formatBytes(value) {
   return `${amount.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+function renderTasks(tasks) {
+  const list = document.getElementById("task-list");
+  list.replaceChildren();
+  const labels = {
+    queued: language === "ar" ? "في الانتظار" : "Queued",
+    downloading: language === "ar" ? "جارٍ التنزيل" : "Downloading",
+    completed: language === "ar" ? "مكتمل" : "Completed",
+    failed: language === "ar" ? "فشل" : "Failed"
+  };
+  for (const task of tasks) {
+    const card = document.createElement("article");
+    card.className = "task-card";
+    const name = document.createElement("strong");
+    name.textContent = task.fileName;
+    const status = document.createElement("span");
+    status.textContent = labels[task.status] || task.status;
+    const detail = document.createElement("small");
+    const percent = task.total > 0 ? ` · ${(task.downloaded / task.total * 100).toFixed(1)}%` : "";
+    detail.textContent = (task.path || task.error || task.url) + percent;
+    card.append(name, status, detail);
+    list.append(card);
+  }
+}
+
+async function refreshTasks() {
+  try {
+    const tasks = await window.__TAURI__.core.invoke("list_downloads");
+    renderTasks(tasks);
+  } catch { /* The backend may still be starting. */ }
+}
+
+window.__TAURI__.event.listen("download-task-updated", event => {
+  const task = event.payload;
+  if (task && typeof task === "object") refreshTasks();
+});
+
 window.__TAURI__.event.listen("download-progress", event => {
-  let data;
-  try { data = JSON.parse(event.payload); } catch { return; }
+  const data = event.payload;
+  if (!data || typeof data !== "object") return;
+  refreshTasks();
   const now = Date.now();
   const elapsed = (now - lastTime) / 1000;
   if (elapsed >= 0.25) {
@@ -203,5 +241,6 @@ window.__TAURI__.event.listen("download-progress", event => {
 let savedLanguage = "ar";
 try { savedLanguage = localStorage.getItem("download-manager-language") || "ar"; } catch { /* Storage may be unavailable. */ }
 applyLanguage(savedLanguage);
+refreshTasks();
 checkClipboard();
 setInterval(checkClipboard, 1200);
