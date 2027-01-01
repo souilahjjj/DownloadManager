@@ -25,7 +25,7 @@ const messages = {
     checking: "جارٍ فحص دعم الاتصالات المتوازية وبدء التنزيل…",
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
     failed: "فشل التنزيل: ",
-    foot: "يلتقط البرنامج روابط HTTP وHTTPS المنسوخة دون بدء التنزيل تلقائياً. فحص الرابط يدعم الروابط المباشرة؛ تحليل مواقع الفيديو واختيار الجودات ما زال قيد التطوير.",
+    foot: "يلتقط البرنامج روابط HTTP وHTTPS دون بدء التنزيل تلقائياً، ويدعم تحليل مواقع الفيديو واختيار الصيغ ودمج الصوت والفيديو عبر FFmpeg؛ يختلف الدعم حسب الموقع.",
     progress: "التقدم", speed: "السرعة", averageSpeed: "المتوسط", downloaded: "تم تنزيل",
     chooseFolder: "اختيار مجلد الحفظ", defaultFolder: "Downloads",
     switch: "English", tasks: "التنزيلات", langName: "ar"
@@ -46,7 +46,7 @@ const messages = {
     checking: "Checking parallel range support and starting download…",
     downloading: "Downloading…", complete: "Download complete: ",
     failed: "Download failed: ",
-    foot: "The app detects copied HTTP and HTTPS links but never starts downloads automatically. Link inspection supports direct files; website video extraction and quality selection are still under development.",
+    foot: "The app detects copied HTTP and HTTPS links without auto-starting downloads. Video sites can be inspected with yt-dlp, formats selected, and separate audio/video streams merged with FFmpeg; support varies by site.",
     progress: "Progress", speed: "Speed", averageSpeed: "Average", downloaded: "Downloaded",
     chooseFolder: "Choose save folder", defaultFolder: "Downloads",
     switch: "العربية", tasks: "Downloads", langName: "en"
