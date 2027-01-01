@@ -217,7 +217,6 @@ mod tests {
         manifest.version = 99;
         assert!(manifest.validate().is_err());
     }
-}
     #[tokio::test]
     async fn snapshot_round_trip_uses_validated_persisted_data() {
         let dir = std::env::temp_dir().join(format!(
@@ -249,4 +248,4 @@ mod tests {
         assert!(super::read_latest_snapshot(&dir).await.unwrap().is_none());
         tokio::fs::remove_dir_all(&dir).await.unwrap();
     }
-
+}
