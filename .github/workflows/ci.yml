@@ -28,8 +28,6 @@ jobs:
             throw "yt-dlp.exe download is missing or unexpectedly small."
           }
       - name: Check workspace
-        working-directory: src-tauri
         run: cargo check --workspace
       - name: Run focused unit tests
-        working-directory: src-tauri
         run: cargo test --workspace
