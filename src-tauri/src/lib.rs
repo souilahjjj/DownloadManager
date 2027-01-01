@@ -29,6 +29,7 @@ struct DownloadManagerState {
     tasks: Mutex<HashMap<String, DownloadTask>>,
     slots: Arc<Semaphore>,
     store_path: PathBuf,
+    task_handles: Mutex<HashMap<String, tokio::task::AbortHandle>>,
 }
 
 impl DownloadManagerState {
@@ -174,7 +175,7 @@ async fn delete_download(
     let task = {
         let tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
         let task = tasks.get(&task_id).ok_or_else(|| "Download task was not found.".to_string())?;
-        if task.status != "completed" && task.status != "failed" {
+        if task.status != "completed" && task.status != "failed" && task.status != "cancelled" {
             return Err("Only completed or failed downloads can be deleted right now.".into());
         }
         task.clone()
@@ -243,7 +244,8 @@ fn list_downloads(state: State<'_, Arc<DownloadManagerState>>) -> Result<Vec<Dow
 }
 
 fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task: DownloadTask) {
-    tokio::spawn(async move {
+    let task_id_for_handle = task.id.clone();
+    let handle = tokio::spawn(async move {
         let permit = match Arc::clone(&state.slots).acquire_owned().await {
             Ok(permit) => permit,
             Err(error) => {
@@ -302,6 +304,67 @@ fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task
         let _ = app.emit("download-task-updated", &current);
         drop(permit);
     });
+    if let Ok(mut handles) = state.task_handles.lock() {
+        handles.insert(task_id_for_handle, handle.abort_handle());
+    }
+}
+
+#[tauri::command]
+fn pause_download(app: tauri::AppHandle, state: State<'_, Arc<DownloadManagerState>>, task_id: String) -> Result<(), String> {
+    let handle = state.task_handles.lock().map_err(|_| "Download controls are unavailable.")?
+        .get(&task_id).cloned().ok_or_else(|| "Download task is not currently running.".to_string())?;
+    handle.abort();
+    let task = {
+        let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+        let task = tasks.get_mut(&task_id).ok_or_else(|| "Download task was not found.".to_string())?;
+        if task.status != "queued" && task.status != "downloading" {
+            return Err("Only queued or downloading tasks can be paused.".into());
+        }
+        task.status = "paused".into();
+        task.error = None;
+        task.clone()
+    };
+    if let Ok(mut handles) = state.task_handles.lock() { handles.remove(&task_id); }
+    state.update(&task);
+    let _ = app.emit("download-task-updated", &task);
+    Ok(())
+}
+
+#[tauri::command]
+fn resume_download(app: tauri::AppHandle, state: State<'_, Arc<DownloadManagerState>>, task_id: String) -> Result<(), String> {
+    let task = {
+        let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+        let task = tasks.get_mut(&task_id).ok_or_else(|| "Download task was not found.".to_string())?;
+        if task.status != "paused" { return Err("Only paused downloads can be resumed.".into()); }
+        task.status = "queued".into();
+        task.error = None;
+        task.clone()
+    };
+    state.update(&task);
+    let _ = app.emit("download-task-updated", &task);
+    launch_download(app, Arc::clone(&state), task);
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_download(app: tauri::AppHandle, state: State<'_, Arc<DownloadManagerState>>, task_id: String) -> Result<(), String> {
+    if let Ok(handles) = state.task_handles.lock() {
+        if let Some(handle) = handles.get(&task_id) { handle.abort(); }
+    }
+    let task = {
+        let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+        let task = tasks.get_mut(&task_id).ok_or_else(|| "Download task was not found.".to_string())?;
+        if task.status != "queued" && task.status != "downloading" && task.status != "paused" {
+            return Err("Only active or paused downloads can be cancelled.".into());
+        }
+        task.status = "cancelled".into();
+        task.error = None;
+        task.clone()
+    };
+    if let Ok(mut handles) = state.task_handles.lock() { handles.remove(&task_id); }
+    state.update(&task);
+    let _ = app.emit("download-task-updated", &task);
+    Ok(())
 }
 
 /// Queues a download and returns immediately. Up to three transfers run concurrently.
@@ -338,7 +401,7 @@ async fn start_range_download(
     {
         let tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
         let already_active = tasks.values().any(|task| {
-            if task.status != "queued" && task.status != "downloading" { return false; }
+            if task.status != "queued" && task.status != "downloading" && task.status != "paused" { return false; }
             PathBuf::from(&task.destination_dir).join(&task.file_name)
                 .to_string_lossy().to_lowercase() == destination_key
         });
@@ -378,6 +441,7 @@ pub fn run() {
                 tasks: Mutex::new(tasks.clone()),
                 slots: Arc::new(Semaphore::new(3)),
                 store_path,
+                task_handles: Mutex::new(HashMap::new()),
             });
             app.manage(Arc::clone(&state));
             // Relaunch interrupted transfers after the application state is
@@ -389,7 +453,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            app_version, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download
+            app_version, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download, pause_download, resume_download, cancel_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");
