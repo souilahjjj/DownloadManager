@@ -24,6 +24,9 @@
       label { display: block; margin: 14px 0 6px; color: #bdcadd; font-size: 11px; font-weight: 650; }
       input { width: 100%; padding: 11px 12px; border: 1px solid #344961; border-radius: 9px; outline: none; background: #0d1724; color: #f5f8fc; font: inherit; font-size: 12px; direction: ltr; text-align: left; }
       input:focus { border-color: #6098f5; box-shadow: 0 0 0 3px #2563eb22; }
+      .destination-row { display: flex; align-items: center; gap: 8px; margin-top: 13px; }
+      .destination-row button { flex: 0 0 auto; padding: 9px 11px; border: 1px solid #344961; border-radius: 8px; background: #18283a; color: #dce8f8; font: inherit; font-size: 11px; cursor: pointer; }
+      #destination-path { min-width: 0; color: #8fa2ba; font-size: 10px; overflow-wrap: anywhere; direction: ltr; text-align: left; }
       button.primary { margin-top: 17px; width: 100%; padding: 11px; border: 0; border-radius: 9px; background: #3478ed; color: white; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
       button:disabled { opacity: .5; cursor: not-allowed; }
       #status { min-height: 37px; margin: 14px 0 0; padding: 10px 11px; border: 1px solid #25364b; border-radius: 9px; background: #0d1724; color: #aabbd0; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -64,6 +67,7 @@
         <input id="url" type="url" placeholder="https://example.com/archive.zip" autocomplete="url" />
         <label id="filename-label" for="filename">اسم الملف</label>
         <input id="filename" type="text" placeholder="archive.zip" autocomplete="off" />
+        <div class="destination-row"><button id="choose-folder" type="button">اختيار مجلد الحفظ</button><span id="destination-path">Downloads</span></div>
         <button class="primary" id="start" type="button">ابدأ التحميل</button>
       </section>
       <section class="panel" id="video-panel" hidden>
