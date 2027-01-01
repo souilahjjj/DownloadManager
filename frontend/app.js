@@ -15,7 +15,7 @@ const messages = {
     fileHint: "انسخ أي رابط تحميل وسيظهر هنا تلقائياً. لن يبدأ التنزيل إلا بعد ضغطك على زر البدء.",
     urlLabel: "رابط التحميل", filenameLabel: "اسم الملف", start: "ابدأ التحميل",
     videoHint: "حلّل رابط فيديو لاستخراج العنوان والجودات والصيغ والترجمات التي يتيحها الموقع.",
-    videoUrlLabel: "رابط الفيديو", analyze: "تحليل الفيديو", analyzing: "جارٍ تحليل الفيديو…", videoEngineNote: "تم تحليل الخيارات فقط؛ التنزيل والتحكم في مهام الفيديو لم يُفعّلا بعد.", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
+    videoUrlLabel: "رابط الفيديو", analyze: "تحليل الفيديو", analyzing: "جارٍ تحليل الفيديو…", videoEngineNote: "تنزيل الصيغة المحددة متاح، وتُحفظ الترجمة كملف جانبي.", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
     ready: "جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.",
     videoUnavailable: "فحص الرابط المباشر.",
     fileReady: "جاهز. انسخ رابط HTTP أو HTTPS وسألتقطه تلقائياً.",
@@ -36,7 +36,7 @@ const messages = {
     fileHint: "Copy any download link and it will appear here automatically. Nothing downloads until you press Start.",
     urlLabel: "Download URL", filenameLabel: "File name", start: "Start download",
     videoHint: "Analyze a video URL to list its title, available formats, qualities and subtitles.",
-    videoUrlLabel: "Video URL", analyze: "Analyze video", analyzing: "Analyzing video…", videoEngineNote: "Metadata only: video downloading and task controls are not enabled yet.", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
+    videoUrlLabel: "Video URL", analyze: "Analyze video", analyzing: "Analyzing video…", videoEngineNote: "Selected format downloads are enabled; subtitles are saved as sidecar files.", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
     ready: "Ready. Files are saved in your Windows Downloads folder.",
     videoUnavailable: "Direct link inspection.",
     fileReady: "Ready. Copy an HTTP or HTTPS link and it will be picked up automatically.",
@@ -179,6 +179,18 @@ document.getElementById("analyze").addEventListener("click", async () => {
       select.append(option);
     }
     const langs = [...new Set([...(info.subtitles || []), ...(info.automaticCaptions || [])])];
+    const subtitleSelect = document.getElementById("video-subtitle");
+    subtitleSelect.replaceChildren();
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = language === "ar" ? "بدون ترجمة" : "No subtitles";
+    subtitleSelect.append(none);
+    for (const lang of langs) {
+      const option = document.createElement("option");
+      option.value = lang;
+      option.textContent = lang;
+      subtitleSelect.append(option);
+    }
     document.getElementById("video-subtitles").textContent = (language === "ar" ? "الترجمات المتاحة: " : "Available subtitles: ") + (langs.join(", ") || (language === "ar" ? "لا توجد" : "none"));
     setStatus("linkReady", ` · ${info.formats.length} ${language === "ar" ? "صيغة متاحة" : "formats found"}`);
   } catch (error) {
@@ -186,6 +198,32 @@ document.getElementById("analyze").addEventListener("click", async () => {
   } finally {
     button.disabled = false;
     button.textContent = t("analyze");
+  }
+});
+
+
+document.getElementById("download-video").addEventListener("click", async () => {
+  const rawUrl = document.getElementById("video-url").value.trim();
+  const select = document.getElementById("video-format");
+  if (!rawUrl || !select.value) { setStatus("missingUrl"); return; }
+  const button = document.getElementById("download-video");
+  button.disabled = true;
+  try {
+    const title = document.getElementById("video-title").textContent || "video";
+    const fileName = title.replaceAll("/", "_").replaceAll("\\", "_").replaceAll(":", "_") + ".mp4";
+    const taskId = await window.__TAURI__.core.invoke("start_video_download", {
+      url: rawUrl,
+      fileName,
+      destinationDir,
+      formatId: select.value,
+      subtitleLang: document.getElementById("video-subtitle").value || null
+    });
+    setStatus("checking", " (" + taskId + ")");
+    await refreshTasks();
+  } catch (error) {
+    setStatus("failed", String(error));
+  } finally {
+    button.disabled = false;
   }
 });
 
