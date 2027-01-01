@@ -40,7 +40,8 @@
       }
     },
     "resources": {
-      "binaries/yt-dlp.exe": "yt-dlp.exe"
+      "binaries/yt-dlp.exe": "yt-dlp.exe",
+      "binaries/ffmpeg.exe": "ffmpeg.exe"
     }
   }
 }

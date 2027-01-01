@@ -9,6 +9,7 @@ pub struct VideoFormat {
     pub format_id: String,
     pub ext: String,
     pub resolution: String,
+    pub height: Option<u64>,
     pub note: String,
     pub has_video: bool,
     pub has_audio: bool,
@@ -74,10 +75,10 @@ pub async fn inspect(url: &str, resource_dir: Option<PathBuf>) -> Result<VideoIn
                 .unwrap_or_else(|| if has_audio { "Audio".into() } else { "Unknown".into() });
             let ext = item.get("ext").and_then(Value::as_str).unwrap_or("?").to_string();
             let note = item.get("format_note").and_then(Value::as_str).unwrap_or("").to_string();
-            formats.push(VideoFormat { format_id: id.to_string(), ext, resolution, note, has_video, has_audio });
+            formats.push(VideoFormat { format_id: id.to_string(), ext, resolution, height, note, has_video, has_audio });
         }
     }
-    formats.sort_by(|a,b| b.has_video.cmp(&a.has_video).then_with(|| b.has_audio.cmp(&a.has_audio)).then_with(|| b.resolution.cmp(&a.resolution)));
+    formats.sort_by(|a,b| b.has_video.cmp(&a.has_video).then_with(|| b.height.cmp(&a.height)).then_with(|| b.has_audio.cmp(&a.has_audio)));
     let languages = |key: &str| -> Vec<String> {
         data.get(key).and_then(Value::as_object).map(|map| map.keys().cloned().collect()).unwrap_or_default()
     };
@@ -90,8 +91,18 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
  if destination.exists() {
   return Err("A file with this name already exists. Choose another name or remove the existing file first.".into());
  }
- if format_id.is_empty() || format_id.len()>128 || !format_id.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid video format selection.".into()); }
+ let merge_audio = format_id.ends_with("+bestaudio/best");
+ let base_format = format_id.strip_suffix("+bestaudio/best").unwrap_or(format_id);
+ if base_format.is_empty() || base_format.len()>100 || !base_format.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95 || b==46) {
+  return Err("Invalid video format selection.".into());
+ }
+ let ffmpeg_path = resource_dir.as_ref().map(|dir| dir.join("ffmpeg.exe"));
  let mut command=Command::new(ytdlp_path(resource_dir));
+ if merge_audio {
+  let ffmpeg = ffmpeg_path.filter(|path| path.is_file())
+   .ok_or_else(|| "FFmpeg is missing. Rebuild or reinstall the application to enable high-quality video merging.".to_string())?;
+  command.arg("--ffmpeg-location").arg(ffmpeg).arg("--merge-output-format").arg("mkv");
+ }
  command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
  if let Some(language)=subtitle_lang.filter(|s| !s.is_empty()) {
   if language.len()>32 || !language.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid subtitle language selection.".into()); }

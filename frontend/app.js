@@ -15,7 +15,7 @@ const messages = {
     fileHint: "انسخ أي رابط تحميل وسيظهر هنا تلقائياً. لن يبدأ التنزيل إلا بعد ضغطك على زر البدء.",
     urlLabel: "رابط التحميل", filenameLabel: "اسم الملف", start: "ابدأ التحميل",
     videoHint: "حلّل رابط فيديو لاستخراج العنوان والجودات والصيغ والترجمات التي يتيحها الموقع.",
-    videoUrlLabel: "رابط الفيديو", analyze: "تحليل الفيديو", analyzing: "جارٍ تحليل الفيديو…", videoEngineNote: "تنزيل الصيغة المحددة متاح، وتُحفظ الترجمة كملف جانبي.", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
+    videoUrlLabel: "رابط الفيديو", analyze: "تحليل الفيديو", analyzing: "جارٍ تحليل الفيديو…", videoEngineNote: "يمكن دمج مسارات الفيديو والصوت عالية الجودة عبر FFmpeg، وتُحفظ الترجمة كملف جانبي.", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
     ready: "جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.",
     videoUnavailable: "فحص الرابط المباشر.",
     fileReady: "جاهز. انسخ رابط HTTP أو HTTPS وسألتقطه تلقائياً.",
@@ -36,7 +36,7 @@ const messages = {
     fileHint: "Copy any download link and it will appear here automatically. Nothing downloads until you press Start.",
     urlLabel: "Download URL", filenameLabel: "File name", start: "Start download",
     videoHint: "Analyze a video URL to list its title, available formats, qualities and subtitles.",
-    videoUrlLabel: "Video URL", analyze: "Analyze video", analyzing: "Analyzing video…", videoEngineNote: "Selected format downloads are enabled; subtitles are saved as sidecar files.", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
+    videoUrlLabel: "Video URL", analyze: "Analyze video", analyzing: "Analyzing video…", videoEngineNote: "Separate high-quality video and audio streams can be merged with FFmpeg; subtitles are saved as sidecar files.", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
     ready: "Ready. Files are saved in your Windows Downloads folder.",
     videoUnavailable: "Direct link inspection.",
     fileReady: "Ready. Copy an HTTP or HTTPS link and it will be picked up automatically.",
@@ -172,10 +172,12 @@ document.getElementById("analyze").addEventListener("click", async () => {
     document.getElementById("video-title").textContent = info.title;
     const select = document.getElementById("video-format");
     select.replaceChildren();
-    for (const format of info.formats.filter(item => item.hasAudio)) {
+    for (const format of info.formats.filter(item => item.hasVideo || item.hasAudio)) {
       const option = document.createElement("option");
-      option.value = format.formatId;
-      option.textContent = `${format.resolution} · ${format.ext} · ${format.hasVideo ? "video" : "audio"}${format.hasAudio ? " + audio" : ""} ${format.note}`;
+      const needsMerge = format.hasVideo && !format.hasAudio;
+      option.value = needsMerge ? `${format.formatId}+bestaudio/best` : format.formatId;
+      option.dataset.outputExt = needsMerge ? "mkv" : format.ext;
+      option.textContent = `${format.resolution} · ${needsMerge ? "MKV (video + audio)" : format.ext} · ${format.hasVideo ? "video" : "audio"}${format.hasAudio || needsMerge ? " + audio" : ""} ${format.note}`;
       select.append(option);
     }
     const langs = [...new Set([...(info.subtitles || []), ...(info.automaticCaptions || [])])];
@@ -211,7 +213,7 @@ document.getElementById("download-video").addEventListener("click", async () => 
   try {
     const title = document.getElementById("video-title").textContent || "video";
     const safeTitle = title.split("").map(c => ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"].includes(c) ? "_" : c).join("").slice(0, 140) || "video";
-    const ext = (select.selectedOptions[0]?.textContent.split("·")[1] || "mp4").trim();
+    const ext = select.selectedOptions[0]?.dataset.outputExt || "mp4";
     const fileName = safeTitle + "." + ext;
     const taskId = await window.__TAURI__.core.invoke("start_video_download", {
       url: rawUrl,
