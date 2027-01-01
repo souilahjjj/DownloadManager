@@ -3,22 +3,43 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="dark" />
     <title>DownloadManager</title>
     <style>
-      :root { font-family: "Segoe UI", sans-serif; color: #e8edf5; background: #111827; }
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
-      main { width: min(680px, calc(100% - 48px)); padding: 28px; border: 1px solid #334155; border-radius: 16px; background: #172033; }
-      h1 { margin: 0 0 8px; font-size: 24px; }
-      p { color: #aab7ca; line-height: 1.5; }
-      .status { display: inline-block; padding: 6px 10px; border-radius: 999px; background: #263b32; color: #a7e4bf; font-size: 12px; }
+      :root { font-family: "Segoe UI", sans-serif; color: #edf2fb; background: #101722; font-synthesis: none; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 22px; }
+      main { width: min(720px, 100%); padding: 28px; border: 1px solid #29384b; border-radius: 18px; background: #172231; box-shadow: 0 24px 70px #0005; }
+      header { display: flex; align-items: center; gap: 13px; margin-bottom: 24px; }
+      .mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: #2563eb; font-size: 21px; }
+      h1 { margin: 0; font-size: 21px; letter-spacing: -.3px; }
+      .sub { margin: 4px 0 0; color: #91a1b7; font-size: 12px; }
+      label { display: block; margin: 17px 0 7px; color: #bdc9d9; font-size: 12px; font-weight: 600; }
+      input { width: 100%; padding: 12px 13px; border: 1px solid #34465d; border-radius: 9px; outline: none; background: #101a28; color: #f5f8fc; font: inherit; font-size: 13px; }
+      input:focus { border-color: #5b91f5; box-shadow: 0 0 0 3px #2563eb22; }
+      button { margin-top: 20px; width: 100%; padding: 12px; border: 0; border-radius: 9px; background: #3478ed; color: white; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+      button:disabled { opacity: .55; cursor: wait; }
+      #status { min-height: 38px; margin: 17px 0 0; padding: 10px 12px; border-radius: 9px; background: #111b29; color: #aab9cd; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+      .note { margin: 13px 0 0; color: #788ba4; font-size: 11px; line-height: 1.5; }
     </style>
+    <script src="./app.js" defer></script>
   </head>
   <body>
     <main>
-      <span class="status">Development foundation</span>
-      <h1>DownloadManager</h1>
-      <p>The desktop shell is ready. Download queue controls and the full task interface are the next implementation stage.</p>
+      <header>
+        <div class="mark" aria-hidden="true">↓</div>
+        <div>
+          <h1>DownloadManager</h1>
+          <p class="sub">Fast, verified HTTP downloads</p>
+        </div>
+      </header>
+      <label for="url">Download URL</label>
+      <input id="url" type="url" placeholder="https://example.com/archive.zip" autocomplete="url" />
+      <label for="filename">Save as</label>
+      <input id="filename" type="text" placeholder="archive.zip" autocomplete="off" />
+      <button id="start" type="button">Start download</button>
+      <p id="status" role="status" aria-live="polite">Ready. Files are saved in your Windows Downloads folder.</p>
+      <p class="note">Parallel mode is used only when the server correctly supports HTTP byte ranges. Pause, resume, queue persistence and video extraction are still under development.</p>
     </main>
   </body>
 </html>
