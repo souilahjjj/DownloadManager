@@ -399,23 +399,26 @@ async fn start_range_download(
     if !destination_dir.is_dir() { return Err("The selected destination is not a folder.".into()); }
     let destination_dir_text = destination_dir.to_string_lossy().into_owned();
     let destination_key = destination_dir.join(name).to_string_lossy().to_lowercase();
-    {
-        let tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
-        let already_active = tasks.values().any(|task| {
-            if task.status != "queued" && task.status != "downloading" && task.status != "paused" { return false; }
-            PathBuf::from(&task.destination_dir).join(&task.file_name)
-                .to_string_lossy().to_lowercase() == destination_key
-        });
-        if already_active {
-            return Err("A download is already active for this destination.".into());
-        }
-    }
     let id = format!("dl-{}", NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed));
     let task = DownloadTask {
         id: id.clone(), url: parsed.to_string(), file_name: name.to_owned(),
         status: "queued".into(), downloaded: 0, total: 0, path: None, destination_dir: destination_dir_text, error: None,
     };
-    state.update(&task);
+    {
+        // Check and insert under one lock so two simultaneous requests cannot
+        // both claim the same destination.
+        let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+        let already_active = tasks.values().any(|existing| {
+            if existing.status != "queued" && existing.status != "downloading" && existing.status != "paused" { return false; }
+            PathBuf::from(&existing.destination_dir).join(&existing.file_name)
+                .to_string_lossy().to_lowercase() == destination_key
+        });
+        if already_active {
+            return Err("A download is already active for this destination.".into());
+        }
+        tasks.insert(id.clone(), task.clone());
+        state.persist_locked(&tasks);
+    }
     let _ = app.emit("download-task-updated", &task);
     launch_download(app, Arc::clone(&state), task);
     Ok(id)
