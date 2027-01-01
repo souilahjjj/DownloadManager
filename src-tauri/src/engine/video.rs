@@ -87,6 +87,9 @@ pub async fn inspect(url: &str, resource_dir: Option<PathBuf>) -> Result<VideoIn
 pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, destination: &std::path::Path, resource_dir: Option<PathBuf>, mut progress: impl FnMut(u64,u64)) -> Result<(),String> {
  let parsed=reqwest::Url::parse(url).map_err(|_| "Invalid video URL.")?;
  if !matches!(parsed.scheme(),"http"|"https") { return Err("Only HTTP and HTTPS video URLs are allowed.".into()); }
+ if destination.exists() {
+  return Err("A file with this name already exists. Choose another name or remove the existing file first.".into());
+ }
  if format_id.is_empty() || format_id.len()>128 || !format_id.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid video format selection.".into()); }
  let mut command=Command::new(ytdlp_path(resource_dir));
  command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
@@ -96,7 +99,13 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
  }
  let mut child=command.spawn().map_err(|e|format!("Could not start yt-dlp: {e}"))?;
  let stdout=child.stdout.take().ok_or_else(||"Could not read media engine progress.".to_string())?;
- use tokio::io::{AsyncBufReadExt,BufReader};
+ let stderr=child.stderr.take().ok_or_else(||"Could not read media engine errors.".to_string())?;
+ use tokio::io::{AsyncBufReadExt,AsyncReadExt,BufReader};
+ let stderr_task=tokio::spawn(async move {
+  let mut bytes=Vec::new();
+  let mut reader=stderr;
+  reader.read_to_end(&mut bytes).await.map(|_| bytes)
+ });
  let mut lines=BufReader::new(stdout).lines();
  while let Some(line)=lines.next_line().await.map_err(|e|format!("Could not read media engine output: {e}"))? {
   if let Some(values)=line.strip_prefix("DM_PROGRESS:") {
@@ -107,6 +116,12 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
   }
  }
  let status=child.wait().await.map_err(|e|format!("Could not wait for media engine: {e}"))?;
- if !status.success() { return Err(format!("Video download failed (yt-dlp exit code: {}). The selected format may no longer be available.",status.code().map(|x|x.to_string()).unwrap_or_else(||"unknown".into()))); }
+ let stderr=stderr_task.await.ok().and_then(Result::ok).unwrap_or_default();
+ if !status.success() {
+  let detail=String::from_utf8_lossy(&stderr);
+  let reason=detail.lines().rev().find(|line|!line.trim().is_empty())
+   .unwrap_or("The selected format may no longer be available.");
+  return Err(format!("Video download failed (yt-dlp exit code: {}): {}",status.code().map(|x|x.to_string()).unwrap_or_else(||"unknown".into()),reason));
+ }
  Ok(())
 }
