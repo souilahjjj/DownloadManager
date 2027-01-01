@@ -30,6 +30,8 @@ pub enum RangeDownloadError {
     SegmentMismatch,
     #[error("downloaded data length did not match the advertised length")]
     LengthMismatch,
+    #[error("server representation changed during the download")]
+    ValidatorMismatch,
     #[error("request failed: {0}")]
     Request(#[from] reqwest::Error),
     #[error("file operation failed: {0}")]
@@ -48,6 +50,29 @@ fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {
 
 fn is_probe_range(start: u64, end: u64) -> bool {
     start == 0 && end == 0
+}
+
+/// Prefer a strong ETag; weak ETags are not valid If-Range validators.
+/// Last-Modified is the fallback when no strong ETag is supplied.
+fn response_validator(headers: &reqwest::header::HeaderMap) -> Option<(reqwest::header::HeaderName, reqwest::header::HeaderValue)> {
+    if let Some(etag) = headers.get(reqwest::header::ETAG) {
+        if etag.to_str().ok().is_some_and(|value| !value.trim_start().starts_with("W/")) {
+            return Some((reqwest::header::ETAG, etag.clone()));
+        }
+    }
+    headers.get(reqwest::header::LAST_MODIFIED)
+        .cloned()
+        .map(|value| (reqwest::header::LAST_MODIFIED, value))
+}
+
+fn validator_matches(
+    headers: &reqwest::header::HeaderMap,
+    validator: &Option<(reqwest::header::HeaderName, reqwest::header::HeaderValue)>,
+) -> bool {
+    match validator {
+        Some((name, expected)) => headers.get(name).is_some_and(|actual| actual == expected),
+        None => true,
+    }
 }
 
 fn temp_base(destination: &Path) -> PathBuf {
@@ -85,6 +110,7 @@ pub async fn download_ranges(
         .and_then(parse_content_range)
         .ok_or(RangeDownloadError::InvalidContentRange)?;
     let (probe_start, probe_end, total) = content_range;
+    let validator = response_validator(probe.headers());
     if !is_probe_range(probe_start, probe_end) {
         return Err(RangeDownloadError::InvalidContentRange);
     }
@@ -111,12 +137,17 @@ pub async fn download_ranges(
         let part_path = PathBuf::from(format!("{}.part-{index}", base.display()));
         let completed = completed.clone();
         let on_progress = on_progress.clone();
+        let validator = validator.clone();
         async move {
-            let response = client
-                .get(url)
-                .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
-                .send()
-                .await?;
+            let mut request = client.get(url)
+                .header(reqwest::header::RANGE, format!("bytes={start}-{end}"));
+            if let Some((_, value)) = &validator {
+                request = request.header(reqwest::header::IF_RANGE, value.clone());
+            }
+            let response = request.send().await?;
+            if !validator_matches(response.headers(), &validator) {
+                return Err(RangeDownloadError::ValidatorMismatch);
+            }
             if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                 return Err(RangeDownloadError::SegmentMismatch);
             }
@@ -197,7 +228,8 @@ pub async fn download_ranges(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_content_range;
+    use super::{parse_content_range, response_validator, validator_matches};
+    use reqwest::header::{HeaderMap, HeaderValue, ETAG, LAST_MODIFIED};
 
     #[test]
     fn parses_valid_content_range() {
@@ -209,6 +241,28 @@ mod tests {
         assert_eq!(parse_content_range("bytes 99-0/1000"), None);
         assert_eq!(parse_content_range("bytes 0-1000/1000"), None);
         assert_eq!(parse_content_range("items 0-1/2"), None);
+    }
+
+    #[test]
+    fn prefers_strong_etag_and_falls_back_to_last_modified() {
+        let mut headers = HeaderMap::new();
+        headers.insert(ETAG, HeaderValue::from_static("\"v1\""));
+        headers.insert(LAST_MODIFIED, HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"));
+        let selected = response_validator(&headers).unwrap();
+        assert_eq!(selected.0, ETAG);
+        assert_eq!(selected.1, "\"v1\"");
+        headers.insert(ETAG, HeaderValue::from_static("W/\"weak\""));
+        assert_eq!(response_validator(&headers).unwrap().0, LAST_MODIFIED);
+    }
+
+    #[test]
+    fn validator_must_match_on_every_segment() {
+        let mut headers = HeaderMap::new();
+        headers.insert(ETAG, HeaderValue::from_static("\"v1\""));
+        let validator = response_validator(&headers);
+        assert!(validator_matches(&headers, &validator));
+        headers.insert(ETAG, HeaderValue::from_static("\"v2\""));
+        assert!(!validator_matches(&headers, &validator));
     }
 
     #[test]
