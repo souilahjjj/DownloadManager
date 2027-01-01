@@ -17,3 +17,9 @@ Expand-Archive -Path $zip -DestinationPath $extract -Force
 $ffmpeg = Get-ChildItem -Path $extract -Filter "ffmpeg.exe" -File -Recurse | Select-Object -First 1
 if ($null -eq $ffmpeg -or $ffmpeg.Length -lt 10000000) { throw "The verified FFmpeg archive did not contain a valid ffmpeg.exe." }
 Copy-Item $ffmpeg.FullName (Join-Path $binaryDir "ffmpeg.exe") -Force
+
+$ffmpegPath = Join-Path $binaryDir "ffmpeg.exe"
+& $ytPath --version | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "yt-dlp executable smoke test failed." }
+& $ffmpegPath -version | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "FFmpeg executable smoke test failed." }
