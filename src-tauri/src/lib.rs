@@ -21,6 +21,7 @@ struct DownloadTask {
     downloaded: u64,
     total: u64,
     path: Option<String>,
+    destination_dir: String,
     error: Option<String>,
 }
 
@@ -39,6 +40,14 @@ impl DownloadManagerState {
 
 #[tauri::command]
 fn app_version() -> &'static str { env!("CARGO_PKG_VERSION") }
+
+#[tauri::command]
+fn default_download_dir() -> Result<String, String> {
+    let profile = std::env::var_os("USERPROFILE").ok_or_else(|| "Could not locate the current Windows user profile.".to_string())?;
+    let downloads = PathBuf::from(profile).join("Downloads");
+    std::fs::create_dir_all(&downloads).map_err(|e| format!("Could not prepare Downloads folder: {e}"))?;
+    std::fs::canonicalize(downloads).map(|p| p.to_string_lossy().into_owned()).map_err(|e| format!("Could not resolve Downloads folder: {e}"))
+}
 
 #[tauri::command]
 fn read_clipboard_text() -> Option<String> {
@@ -60,6 +69,7 @@ async fn start_range_download(
     state: State<'_, Arc<DownloadManagerState>>,
     url: String,
     file_name: String,
+    destination_dir: Option<String>,
 ) -> Result<String, String> {
     let name = file_name.trim();
     if name.is_empty() || name == "." || name == ".."
@@ -72,10 +82,22 @@ async fn start_range_download(
         return Err("Only HTTP and HTTPS URLs are allowed.".into());
     }
 
+    let requested_dir = match destination_dir {
+        Some(value) if !value.trim().is_empty() => PathBuf::from(value.trim()),
+        _ => {
+            let profile = std::env::var_os("USERPROFILE").ok_or_else(|| "Could not locate the current Windows user profile.".to_string())?;
+            PathBuf::from(profile).join("Downloads")
+        }
+    };
+    std::fs::create_dir_all(&requested_dir).map_err(|e| format!("Could not prepare destination folder: {e}"))?;
+    let destination_dir = std::fs::canonicalize(&requested_dir).map_err(|e| format!("Could not resolve destination folder: {e}"))?;
+    if !destination_dir.is_dir() { return Err("The selected destination is not a folder.".into()); }
+    let destination_dir_text = destination_dir.to_string_lossy().into_owned();
+
     let id = format!("dl-{}", NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed));
     let task = DownloadTask {
         id: id.clone(), url: parsed.to_string(), file_name: name.to_owned(),
-        status: "queued".into(), downloaded: 0, total: 0, path: None, error: None,
+        status: "queued".into(), downloaded: 0, total: 0, path: None, destination_dir: destination_dir_text, error: None,
     };
     state.update(&task);
     let _ = app.emit("download-task-updated", &task);
@@ -101,11 +123,8 @@ async fn start_range_download(
         let _ = app_handle.emit("download-task-updated", &current);
 
         let result = async {
-            let profile = std::env::var_os("USERPROFILE")
-                .ok_or_else(|| "Could not locate the current Windows user profile.".to_string())?;
-            let downloads = PathBuf::from(profile).join("Downloads");
-            tokio::fs::create_dir_all(&downloads).await
-                .map_err(|e| format!("Could not prepare Downloads folder: {e}"))?;
+            let downloads = PathBuf::from(&current.destination_dir);
+            if !downloads.is_dir() { return Err("The selected destination folder is no longer available.".into()); }
             let destination = downloads.join(&current.file_name);
             let client = reqwest::Client::builder()
                 .user_agent(concat!("DownloadManager/", env!("CARGO_PKG_VERSION")))
@@ -162,12 +181,13 @@ pub fn run() {
         .init();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(DownloadManagerState {
             tasks: Mutex::new(HashMap::new()),
             slots: Arc::new(Semaphore::new(3)),
         }))
         .invoke_handler(tauri::generate_handler![
-            app_version, read_clipboard_text, list_downloads, start_range_download
+            app_version, read_clipboard_text, list_downloads, default_download_dir, start_range_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");
