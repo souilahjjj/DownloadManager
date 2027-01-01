@@ -21,11 +21,9 @@ jobs:
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
-      - name: Download yt-dlp media engine
+      - name: Download and verify media tools
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "src-tauri/binaries/yt-dlp.exe"
+        run: .github/scripts/download-media-tools.ps1
 
       - name: Generate application icons
         working-directory: src-tauri
