@@ -114,6 +114,12 @@ pub async fn download_ranges(
     if !is_probe_range(probe_start, probe_end) {
         return Err(RangeDownloadError::InvalidContentRange);
     }
+    // Parallel segments can only be safely combined when the server exposes
+    // a stable representation validator. Otherwise let the caller use the
+    // single-stream downloader instead of risking a mixed-version file.
+    if validator.is_none() {
+        return Err(RangeDownloadError::RangeUnsupported);
+    }
     let probe_body = probe.bytes().await?;
     if probe_body.len() != 1 {
         return Err(RangeDownloadError::SegmentMismatch);
@@ -253,6 +259,12 @@ mod tests {
         assert_eq!(selected.1, "\"v1\"");
         headers.insert(ETAG, HeaderValue::from_static("W/\"weak\""));
         assert_eq!(response_validator(&headers).unwrap().0, LAST_MODIFIED);
+    }
+
+    #[test]
+    fn missing_validator_disables_parallel_range_mode() {
+        let headers = HeaderMap::new();
+        assert!(response_validator(&headers).is_none());
     }
 
     #[test]
