@@ -26,6 +26,7 @@ struct DownloadTask {
     #[serde(default)] kind: String,
     #[serde(default)] format_id: Option<String>,
     #[serde(default)] subtitle_lang: Option<String>,
+}
 
 struct DownloadManagerState {
     tasks: Mutex<HashMap<String, DownloadTask>>,
