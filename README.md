@@ -10,7 +10,7 @@ A native Windows download manager built with Rust and Tauri 2.
 - Dependency review, signed updates, and transparent licensing.
 
 ## Status
-This is the initial application foundation, **not a finished download manager**. Segmented transfers, durable pause/resume, recovery, media extraction, packaging, and release signing remain to be implemented and verified.
+The repository now includes an initial verified HTTP Range transfer implementation and a Tauri command that saves a requested file in the Windows user's Downloads folder. It probes byte-range support, validates each `206 Partial Content` response and `Content-Range`, downloads up to 16 segments concurrently, and merges them in order. This is an early engine milestone, **not a finished download manager**. Progress reporting, cancellation/pause/resume, durable queue recovery, media extraction, packaging, and release signing remain to be implemented and verified.
 
 ## Stack
 Rust stable, Tauri 2, Tokio, Reqwest with Rustls. SQLite is planned for task persistence.
@@ -27,8 +27,8 @@ cargo run --manifest-path src-tauri/Cargo.toml
 Read [SECURITY.md](SECURITY.md) and [DEPENDENCIES.md](DEPENDENCIES.md). A successful build is not a security audit.
 
 ## Roadmap
-1. Establish the desktop shell and safe HTTP transfer foundation.
-2. Add adaptive HTTP Range transfers, pause/resume, retries, and cancellation.
+1. Establish the desktop shell and safe HTTP transfer foundation. (in progress)
+2. Add progress reporting, adaptive HTTP Range transfers, pause/resume, retries, and cancellation.
 3. Add SQLite persistence and crash-safe recovery.
 4. Build the compact task UI and Windows integration.
 5. Add an isolated media backend after licensing and terms review.
