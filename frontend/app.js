@@ -219,23 +219,37 @@ function renderTasks(tasks) {
     detail.textContent = [destination, result].filter(Boolean).join(" · ") + percent;
     card.append(name, status, detail);
     if (task.status === "completed" || task.status === "failed") {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = language === "ar" ? "حذف السجل والملف" : "Delete record and file";
-      remove.addEventListener("click", async () => {
-        remove.disabled = true;
-        try {
-          await window.__TAURI__.core.invoke("delete_download", {
-            taskId: task.id,
-            deleteFile: Boolean(task.path)
-          });
-          await refreshTasks();
-        } catch (error) {
-          remove.disabled = false;
-          setStatus("failed", String(error));
-        }
-      });
-      card.append(remove);
+      const addDeleteAction = (deleteFile) => {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = deleteFile
+          ? (language === "ar" ? "حذف السجل والملف" : "Delete record and file")
+          : (language === "ar" ? "حذف السجل فقط" : "Delete record only");
+        remove.addEventListener("click", async () => {
+          const message = deleteFile
+            ? (language === "ar"
+              ? "سيُحذف الملف المكتمل نهائياً مع سجل التنزيل. هل تريد المتابعة؟"
+              : "The completed file and its download record will be permanently deleted. Continue?")
+            : (language === "ar"
+              ? "سيُحذف سجل التنزيل والملفات المؤقتة التابعة له، وسيبقى الملف المكتمل كما هو. هل تريد المتابعة؟"
+              : "The download record and its temporary data will be removed. The completed file will be kept. Continue?");
+          if (!window.confirm(message)) return;
+          remove.disabled = true;
+          try {
+            await window.__TAURI__.core.invoke("delete_download", {
+              taskId: task.id,
+              deleteFile
+            });
+            await refreshTasks();
+          } catch (error) {
+            remove.disabled = false;
+            setStatus("failed", String(error));
+          }
+        });
+        card.append(remove);
+      };
+      addDeleteAction(false);
+      if (task.status === "completed" && task.path) addDeleteAction(true);
     }
     list.append(card);
   }
