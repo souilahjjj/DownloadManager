@@ -31,6 +31,8 @@
     ],
     "shortDescription": "A Rust-based download manager",
     "category": "Utility",
-    "icon": []
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }
