@@ -23,3 +23,8 @@ $ffmpegPath = Join-Path $binaryDir "ffmpeg.exe"
 if ($LASTEXITCODE -ne 0) { throw "yt-dlp executable smoke test failed." }
 & $ffmpegPath -version | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "FFmpeg executable smoke test failed." }
+
+$smokeFile = Join-Path $env:RUNNER_TEMP "ffmpeg-merge-smoke.mkv"
+& $ffmpegPath -hide_banner -loglevel error -f lavfi -i "color=c=black:s=320x240:d=1" -f lavfi -i "sine=frequency=1000:duration=1" -shortest -c:v mpeg4 -c:a aac $smokeFile
+if ($LASTEXITCODE -ne 0 -or !(Test-Path $smokeFile) -or (Get-Item $smokeFile).Length -lt 1000) { throw "FFmpeg audio/video mux smoke test failed." }
+Remove-Item $smokeFile -Force
