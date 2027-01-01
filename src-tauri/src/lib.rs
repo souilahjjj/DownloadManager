@@ -34,9 +34,17 @@ async fn start_range_download(url: String, file_name: String) -> Result<String, 
         .build()
         .map_err(|e| format!("Could not initialize HTTP client: {e}"))?;
 
-    engine::range::download_ranges(&client, &url, &destination)
-        .await
-        .map_err(|e| e.to_string())?;
+    match engine::range::download_ranges(&client, &url, &destination).await {
+        Ok(()) => {}
+        Err(engine::range::RangeDownloadError::RangeUnsupported) => {
+            // Some servers ignore Range or only support ordinary GET requests.
+            // Fall back to the single-stream downloader rather than failing.
+            engine::downloader::download_to_path(&client, &url, &destination)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        Err(error) => return Err(error.to_string()),
+    }
 
     Ok(destination.to_string_lossy().into_owned())
 }
