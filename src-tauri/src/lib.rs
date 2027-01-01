@@ -7,6 +7,13 @@ fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
+/// Reads the current clipboard text so the UI can recognize copied HTTP(S) links.
+/// Clipboard access is limited to this explicit command; the app never auto-downloads.
+#[tauri::command]
+fn read_clipboard_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
 /// Downloads a file to the current Windows user's Downloads directory.
 /// `file_name` must be a plain filename, never a path.
 #[tauri::command]
@@ -37,8 +44,6 @@ async fn start_range_download(url: String, file_name: String) -> Result<String, 
     match engine::range::download_ranges(&client, &url, &destination).await {
         Ok(()) => {}
         Err(engine::range::RangeDownloadError::RangeUnsupported) => {
-            // Some servers ignore Range or only support ordinary GET requests.
-            // Fall back to the single-stream downloader rather than failing.
             engine::downloader::download_to_path(&client, &url, &destination)
                 .await
                 .map_err(|e| e.to_string())?;
@@ -58,7 +63,7 @@ pub fn run() {
         .init();
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![app_version, start_range_download])
+        .invoke_handler(tauri::generate_handler![app_version, read_clipboard_text, start_range_download])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");
 }
