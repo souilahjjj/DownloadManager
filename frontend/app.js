@@ -11,13 +11,13 @@ const languageToggle = document.getElementById("language-toggle");
 const messages = {
   ar: {
     subtitle: "مدير تحميلات خفيف وسريع لنظام Windows",
-    fileTab: "تنزيل ملف", videoTab: "تحليل فيديو",
+    fileTab: "تنزيل ملف", videoTab: "فحص رابط",
     fileHint: "انسخ أي رابط تحميل وسيظهر هنا تلقائياً. لن يبدأ التنزيل إلا بعد ضغطك على زر البدء.",
     urlLabel: "رابط التحميل", filenameLabel: "اسم الملف", start: "ابدأ التحميل",
-    videoHint: "ميزة تحليل الفيديو قيد التطوير. عند اكتمالها ستعرض الجودات والصيغ ومسارات الصوت والدبلجة والترجمات المتاحة، لتختار ما تريد تنزيله.",
-    videoUrlLabel: "رابط الفيديو", analyze: "تحليل الرابط — قيد التطوير",
+    videoHint: "افحص رابط HTTP أو HTTPS لمعرفة هل يشير إلى ملف مباشر وحجمه ونوعه. روابط صفحات الفيديو التي تحتاج استخراجاً خاصاً غير مدعومة بعد.",
+    videoUrlLabel: "الرابط المراد فحصه", analyze: "فحص الرابط", analyzing: "جارٍ فحص الرابط…", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
     ready: "جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.",
-    videoUnavailable: "تحليل الفيديو غير متاح في هذه النسخة بعد.",
+    videoUnavailable: "فحص الرابط المباشر.",
     fileReady: "جاهز. انسخ رابط HTTP أو HTTPS وسألتقطه تلقائياً.",
     captured: "تم التقاط الرابط المنسوخ. راجع الاسم ثم اضغط ابدأ التحميل.",
     missing: "أدخل رابط التحميل واسم الملف.",
@@ -25,20 +25,20 @@ const messages = {
     checking: "جارٍ فحص دعم الاتصالات المتوازية وبدء التنزيل…",
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
     failed: "فشل التنزيل: ",
-    foot: "يراقب البرنامج الحافظة أثناء تشغيله لالتقاط روابط HTTP وHTTPS فقط. لا يبدأ أي تنزيل تلقائياً. يدعم التنزيل المتوازي عندما يسمح الخادم بذلك.",
+    foot: "يلتقط البرنامج روابط HTTP وHTTPS المنسوخة دون بدء التنزيل تلقائياً. فحص الرابط يدعم الروابط المباشرة؛ تحليل مواقع الفيديو واختيار الجودات ما زال قيد التطوير.",
     progress: "التقدم", speed: "السرعة", averageSpeed: "المتوسط", downloaded: "تم تنزيل",
     chooseFolder: "اختيار مجلد الحفظ", defaultFolder: "Downloads",
     switch: "English", tasks: "التنزيلات", langName: "ar"
   },
   en: {
     subtitle: "A lightweight, fast download manager for Windows",
-    fileTab: "File download", videoTab: "Video analysis",
+    fileTab: "File download", videoTab: "Inspect link",
     fileHint: "Copy any download link and it will appear here automatically. Nothing downloads until you press Start.",
     urlLabel: "Download URL", filenameLabel: "File name", start: "Start download",
-    videoHint: "Video analysis is under development. When ready, it will show available qualities, formats, audio and dubbed tracks, and subtitles so you can choose what to download.",
-    videoUrlLabel: "Video URL", analyze: "Analyze link — coming soon",
+    videoHint: "Inspect an HTTP or HTTPS URL to see whether it points to a direct file, plus its size and content type. Website video extraction is not available yet.",
+    videoUrlLabel: "URL to inspect", analyze: "Inspect link", analyzing: "Inspecting link…", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
     ready: "Ready. Files are saved in your Windows Downloads folder.",
-    videoUnavailable: "Video analysis is not available in this version yet.",
+    videoUnavailable: "Direct link inspection.",
     fileReady: "Ready. Copy an HTTP or HTTPS link and it will be picked up automatically.",
     captured: "Copied link detected. Check the filename, then press Start download.",
     missing: "Enter both a download URL and a file name.",
@@ -46,7 +46,7 @@ const messages = {
     checking: "Checking parallel range support and starting download…",
     downloading: "Downloading…", complete: "Download complete: ",
     failed: "Download failed: ",
-    foot: "While the app is open, it watches the clipboard for HTTP and HTTPS links only. Downloads never start automatically. Parallel transfers are used when supported by the server.",
+    foot: "The app detects copied HTTP and HTTPS links but never starts downloads automatically. Link inspection supports direct files; website video extraction and quality selection are still under development.",
     progress: "Progress", speed: "Speed", averageSpeed: "Average", downloaded: "Downloaded",
     chooseFolder: "Choose save folder", defaultFolder: "Downloads",
     switch: "العربية", tasks: "Downloads", langName: "en"
@@ -86,7 +86,7 @@ function applyLanguage(nextLanguage) {
   languageToggle.textContent = t("switch");
   languageToggle.setAttribute("aria-label", en ? "Switch to Arabic" : "التبديل إلى الإنجليزية");
   startButton.textContent = busy ? t("downloading") : t("start");
-  setStatus(currentMode === "video" ? "videoUnavailable" : "ready");
+  setStatus(currentMode === "video" ? "inspectReady" : "ready");
   document.getElementById("progress-label").textContent = t("progress");
   document.getElementById("speed-label").textContent = t("speed");
   document.getElementById("average-speed-label").textContent = t("averageSpeed");
@@ -105,7 +105,7 @@ function selectMode(mode) {
   videoTab.classList.toggle("active", video);
   fileTab.setAttribute("aria-selected", String(!video));
   videoTab.setAttribute("aria-selected", String(video));
-  setStatus(video ? "videoUnavailable" : "fileReady");
+  setStatus(video ? "inspectReady" : "fileReady");
 }
 
 function filenameFromUrl(parsed) {
@@ -150,6 +150,42 @@ document.getElementById("choose-folder").addEventListener("click", async () => {
 });
 fileTab.addEventListener("click", () => selectMode("file"));
 videoTab.addEventListener("click", () => selectMode("video"));
+
+document.getElementById("analyze").addEventListener("click", async () => {
+  const rawUrl = document.getElementById("video-url").value.trim();
+  if (!rawUrl) { setStatus("missing"); return; }
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { setStatus("invalid"); return; }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    setStatus("protocol");
+    return;
+  }
+
+  const button = document.getElementById("analyze");
+  button.disabled = true;
+  button.textContent = t("analyzing");
+  setStatus("analyzing");
+  try {
+    const info = await window.__TAURI__.core.invoke("inspect_download_url", { url: rawUrl });
+    if (!info.isDirectDownload) {
+      setStatus("notDirect", info.contentType || "text/html");
+      return;
+    }
+    urlInput.value = info.finalUrl;
+    nameInput.value = info.fileName || filenameFromUrl(new URL(info.finalUrl));
+    selectMode("file");
+    const size = info.size ? formatBytes(info.size) : (language === "ar" ? "الحجم غير معروف" : "size unknown");
+    const ranges = info.supportsRanges
+      ? (language === "ar" ? "يدعم الاتصالات المتوازية مبدئياً" : "range support detected")
+      : (language === "ar" ? "تنزيل عادي" : "single-stream download");
+    setStatus("linkReady", `${info.contentType} · ${size} · ${ranges}`);
+  } catch (error) {
+    setStatus("failed", String(error));
+  } finally {
+    button.disabled = false;
+    button.textContent = t("analyze");
+  }
+});
 
 startButton.addEventListener("click", async () => {
   const url = urlInput.value.trim();
