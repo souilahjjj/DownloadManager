@@ -14,13 +14,15 @@ Implemented and covered by automated tests:
 - Durable manifests for verified range segments, allowing safe resume when the remote file validator still matches.
 - User-selected destination folders and Windows Downloads as the default.
 - Clipboard link detection (HTTP/HTTPS only); copying a link never starts a download automatically.
-- Direct-link inspection using HTTP headers, final redirect URL, content type, size, and range support. It detects ordinary webpage responses but does not extract media formats from them.
+- Direct-link inspection using HTTP headers, final redirect URL, content type, size, and range support.
+- Website video metadata and format inspection through yt-dlp, including available video/audio formats and subtitle languages.
+- Selection of combined formats or separate video-only streams with audio merging through the bundled LGPL FFmpeg build. Merged separate streams are saved as MKV; selected subtitles are saved as sidecar files.
 - Download history, safe temporary-file cleanup, and separate actions to remove a record or a completed file.
 - Arabic and English interface.
 
 Not yet implemented:
-- Website video extraction and media-format selection. The link-inspection panel only recognizes direct downloadable files; it does not yet extract formats, audio tracks, or subtitles from website pages.
-- Site adapters for pages that are not direct downloadable file URLs.
+- Runtime verification against a representative set of real video sites, including pause/resume/cancel during FFmpeg merge.
+- Embedded subtitles (currently saved as sidecar files).
 - Automatic retries, configurable bandwidth limits, and advanced scheduling.
 - Signed Windows installers and a public release.
 
@@ -28,7 +30,7 @@ Not yet implemented:
 
 The ordinary file downloader accepts direct HTTP(S) URLs and does not restrict file extensions. Parallel mode is used only when the server returns valid byte-range responses and exposes a stable ETag or Last-Modified validator. Otherwise the app falls back to a single HTTP stream. The fallback restarts from the beginning after interruption; verified range segments can be resumed when the server representation remains unchanged.
 
-A webpage URL is not necessarily a direct file URL. The built-in inspector can identify common HTML page responses, but sites that require JavaScript, login, cookies, or media extraction need a separate site-adapter layer. DRM, private content, and server-side access restrictions are not bypassed.
+A webpage URL is not necessarily a direct file URL. For supported media sites, the video panel uses yt-dlp to inspect available formats and extract streams; support depends on yt-dlp's current site extractors. Some sites may require user authentication, cookies, or other access that is not configured by default. DRM, private content, and server-side access restrictions are not bypassed. Separate video/audio streams are merged into MKV with the bundled FFmpeg executable; subtitles are saved separately.
 
 ## Application icon and desktop shortcut
 
@@ -42,7 +44,7 @@ Unsigned installers may trigger Microsoft Defender SmartScreen's “Windows prot
 
 ## Stack
 
-Rust stable, Tauri 2, Tokio, Reqwest with Rustls.
+Rust stable, Tauri 2, Tokio, Reqwest with Rustls, yt-dlp, and FFmpeg.
 
 ## Development
 
@@ -58,9 +60,9 @@ Read SECURITY.md and WINDOWS-SIGNING.md. The project has not undergone an indepe
 
 1. Strengthen transfer correctness, cancellation, retries, and recovery.
 2. Finish the Windows user experience and verify real installation/runtime behavior.
-3. Add and test a replaceable, license-reviewed media extraction subsystem and format-selection download flow.
+3. Verify real-site media downloads, high-resolution stream merging, and video-task pause/resume/cancel behavior.
 4. Add signed installers and a repeatable public release process.
 
 ## License
 
-Project code is MIT-licensed. Third-party dependencies and bundled tools retain their own licenses.
+Project code is MIT-licensed. Third-party dependencies and bundled tools retain their own licenses. See [MEDIA-TOOLS.md](MEDIA-TOOLS.md) for pinned versions, checksums, and notices.
