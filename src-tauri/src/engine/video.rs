@@ -89,7 +89,7 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
  if !matches!(parsed.scheme(),"http"|"https") { return Err("Only HTTP and HTTPS video URLs are allowed.".into()); }
  if format_id.is_empty() || format_id.len()>128 || !format_id.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid video format selection.".into()); }
  let mut command=Command::new(ytdlp_path(resource_dir));
- command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+ command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
  if let Some(language)=subtitle_lang.filter(|s| !s.is_empty()) {
   if language.len()>32 || !language.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid subtitle language selection.".into()); }
   command.arg("--write-subs").arg("--write-auto-subs").arg("--sub-langs").arg(language).arg("--sub-format").arg("best");
