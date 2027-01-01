@@ -266,6 +266,7 @@ window.__TAURI__.event.listen("download-progress", event => {
   const now = Date.now();
   const sample = speedSamples.get(data.id) || {
     startedAt: now,
+    initialBytes: data.downloaded,
     lastAt: now,
     lastBytes: data.downloaded,
     current: 0
@@ -277,7 +278,7 @@ window.__TAURI__.event.listen("download-progress", event => {
     sample.lastAt = now;
   }
   const totalElapsed = Math.max(0.001, (now - sample.startedAt) / 1000);
-  const average = data.downloaded / totalElapsed;
+  const average = Math.max(0, data.downloaded - sample.initialBytes) / totalElapsed;
   speedSamples.set(data.id, sample);
   const percent = data.total > 0 ? Math.min(100, data.downloaded / data.total * 100) : 0;
   document.getElementById("progress-bar").style.width = `${percent}%`;
