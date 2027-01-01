@@ -125,6 +125,12 @@ fn load_tasks(path: &Path) -> HashMap<String, DownloadTask> {
 }
 
 #[tauri::command]
+async fn inspect_video_url(app: tauri::AppHandle, url: String) -> Result<engine::video::VideoInfo, String> {
+    let resources = app.path().resource_dir().ok();
+    engine::video::inspect(&url, resources).await
+}
+
+#[tauri::command]
 async fn inspect_download_url(url: String) -> Result<engine::link_inspector::LinkInfo, String> {
     engine::link_inspector::inspect_url(&url).await
 }
@@ -462,7 +468,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            app_version, inspect_download_url, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download, pause_download, resume_download, cancel_download
+            app_version, inspect_download_url, inspect_video_url, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download, pause_download, resume_download, cancel_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");

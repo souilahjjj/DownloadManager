@@ -38,6 +38,9 @@
       "nsis": {
         "installerHooks": "./windows/installer-hooks.nsh"
       }
+    },
+    "resources": {
+      "binaries/yt-dlp.exe": "yt-dlp.exe"
     }
   }
 }

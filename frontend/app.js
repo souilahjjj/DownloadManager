@@ -11,11 +11,11 @@ const languageToggle = document.getElementById("language-toggle");
 const messages = {
   ar: {
     subtitle: "مدير تحميلات خفيف وسريع لنظام Windows",
-    fileTab: "تنزيل ملف", videoTab: "فحص رابط",
+    fileTab: "تنزيل ملف", videoTab: "تنزيل فيديو",
     fileHint: "انسخ أي رابط تحميل وسيظهر هنا تلقائياً. لن يبدأ التنزيل إلا بعد ضغطك على زر البدء.",
     urlLabel: "رابط التحميل", filenameLabel: "اسم الملف", start: "ابدأ التحميل",
-    videoHint: "افحص رابط HTTP أو HTTPS لمعرفة هل يشير إلى ملف مباشر وحجمه ونوعه. روابط صفحات الفيديو التي تحتاج استخراجاً خاصاً غير مدعومة بعد.",
-    videoUrlLabel: "الرابط المراد فحصه", analyze: "فحص الرابط", analyzing: "جارٍ فحص الرابط…", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
+    videoHint: "حلّل رابط فيديو لاستخراج العنوان والجودات والصيغ والترجمات التي يتيحها الموقع.",
+    videoUrlLabel: "رابط الفيديو", analyze: "تحليل الفيديو", analyzing: "جارٍ تحليل الفيديو…", videoEngineNote: "تم تحليل الخيارات فقط؛ التنزيل والتحكم في مهام الفيديو لم يُفعّلا بعد.", inspectReady: "أدخل رابطاً مباشراً لفحصه.", linkReady: "الرابط مباشر ويمكن تنزيله. ", notDirect: "هذا رابط صفحة ويب وليس ملفاً مباشراً؛ استخراج الفيديوهات من المواقع غير متاح بعد. النوع: ",
     ready: "جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.",
     videoUnavailable: "فحص الرابط المباشر.",
     fileReady: "جاهز. انسخ رابط HTTP أو HTTPS وسألتقطه تلقائياً.",
@@ -32,11 +32,11 @@ const messages = {
   },
   en: {
     subtitle: "A lightweight, fast download manager for Windows",
-    fileTab: "File download", videoTab: "Inspect link",
+    fileTab: "File download", videoTab: "Video download",
     fileHint: "Copy any download link and it will appear here automatically. Nothing downloads until you press Start.",
     urlLabel: "Download URL", filenameLabel: "File name", start: "Start download",
-    videoHint: "Inspect an HTTP or HTTPS URL to see whether it points to a direct file, plus its size and content type. Website video extraction is not available yet.",
-    videoUrlLabel: "URL to inspect", analyze: "Inspect link", analyzing: "Inspecting link…", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
+    videoHint: "Analyze a video URL to list its title, available formats, qualities and subtitles.",
+    videoUrlLabel: "Video URL", analyze: "Analyze video", analyzing: "Analyzing video…", videoEngineNote: "Metadata only: video downloading and task controls are not enabled yet.", inspectReady: "Enter a direct URL to inspect.", linkReady: "This is a direct download link. ", notDirect: "This is a webpage, not a direct file. Website video extraction is not available yet. Type: ",
     ready: "Ready. Files are saved in your Windows Downloads folder.",
     videoUnavailable: "Direct link inspection.",
     fileReady: "Ready. Copy an HTTP or HTTPS link and it will be picked up automatically.",
@@ -82,6 +82,7 @@ function applyLanguage(nextLanguage) {
   document.getElementById("video-hint").textContent = t("videoHint");
   document.getElementById("video-url-label").textContent = t("videoUrlLabel");
   document.getElementById("analyze").textContent = t("analyze");
+  document.getElementById("video-engine-note").textContent = t("videoEngineNote");
   document.getElementById("footnote").textContent = t("foot");
   languageToggle.textContent = t("switch");
   languageToggle.setAttribute("aria-label", en ? "Switch to Arabic" : "التبديل إلى الإنجليزية");
@@ -166,19 +167,20 @@ document.getElementById("analyze").addEventListener("click", async () => {
   button.textContent = t("analyzing");
   setStatus("analyzing");
   try {
-    const info = await window.__TAURI__.core.invoke("inspect_download_url", { url: rawUrl });
-    if (!info.isDirectDownload) {
-      setStatus("notDirect", info.contentType || "text/html");
-      return;
+    const info = await window.__TAURI__.core.invoke("inspect_video_url", { url: rawUrl });
+    document.getElementById("video-results").hidden = false;
+    document.getElementById("video-title").textContent = info.title;
+    const select = document.getElementById("video-format");
+    select.replaceChildren();
+    for (const format of info.formats) {
+      const option = document.createElement("option");
+      option.value = format.formatId;
+      option.textContent = `${format.resolution} · ${format.ext} · ${format.hasVideo ? "video" : "audio"}${format.hasAudio ? " + audio" : ""} ${format.note}`;
+      select.append(option);
     }
-    urlInput.value = info.finalUrl;
-    nameInput.value = filenameFromUrl(new URL(info.finalUrl));
-    selectMode("file");
-    const size = info.size ? formatBytes(info.size) : (language === "ar" ? "الحجم غير معروف" : "size unknown");
-    const ranges = info.supportsRanges
-      ? (language === "ar" ? "يدعم الاتصالات المتوازية مبدئياً" : "range support detected")
-      : (language === "ar" ? "تنزيل عادي" : "single-stream download");
-    setStatus("linkReady", `${info.contentType} · ${size} · ${ranges}`);
+    const langs = [...new Set([...(info.subtitles || []), ...(info.automaticCaptions || [])])];
+    document.getElementById("video-subtitles").textContent = (language === "ar" ? "الترجمات المتاحة: " : "Available subtitles: ") + (langs.join(", ") || (language === "ar" ? "لا توجد" : "none"));
+    setStatus("linkReady", ` · ${info.formats.length} ${language === "ar" ? "صيغة متاحة" : "formats found"}`);
   } catch (error) {
     setStatus("failed", String(error));
   } finally {

@@ -1,0 +1,85 @@
+use serde::Serialize;
+use serde_json::Value;
+use std::{path::PathBuf, process::Stdio};
+use tokio::process::Command;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoFormat {
+    pub format_id: String,
+    pub ext: String,
+    pub resolution: String,
+    pub note: String,
+    pub has_video: bool,
+    pub has_audio: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoInfo {
+    pub title: String,
+    pub duration: Option<f64>,
+    pub formats: Vec<VideoFormat>,
+    pub subtitles: Vec<String>,
+    pub automatic_captions: Vec<String>,
+}
+
+fn ytdlp_path(resource_dir: Option<PathBuf>) -> PathBuf {
+    if let Some(dir) = resource_dir {
+        let candidate = dir.join("yt-dlp.exe");
+        if candidate.is_file() { return candidate; }
+    }
+    PathBuf::from("yt-dlp.exe")
+}
+
+pub async fn inspect(url: &str, resource_dir: Option<PathBuf>) -> Result<VideoInfo, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| "Invalid video URL.")?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Only HTTP and HTTPS video URLs are allowed.".into());
+    }
+    let output = Command::new(ytdlp_path(resource_dir))
+        .arg("--dump-single-json")
+        .arg("--skip-download")
+        .arg("--no-warnings")
+        .arg("--no-playlist")
+        .arg("--")
+        .arg(parsed.as_str())
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .output().await
+        .map_err(|e| format!("Could not start yt-dlp. The bundled media engine may be missing: {e}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        return Err(error.lines().rev().find(|line| !line.trim().is_empty())
+            .unwrap_or("The media site could not provide video information.").to_string());
+    }
+    let data: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|e| format!("yt-dlp returned invalid metadata: {e}"))?;
+    let title = data.get("title").and_then(Value::as_str).unwrap_or("video").to_string();
+    let duration = data.get("duration").and_then(Value::as_f64);
+    let mut formats = Vec::new();
+    if let Some(items) = data.get("formats").and_then(Value::as_array) {
+        for item in items {
+            let id = item.get("format_id").and_then(Value::as_str).unwrap_or_default();
+            if id.is_empty() { continue; }
+            let vcodec = item.get("vcodec").and_then(Value::as_str).unwrap_or("none");
+            let acodec = item.get("acodec").and_then(Value::as_str).unwrap_or("none");
+            let has_video = vcodec != "none";
+            let has_audio = acodec != "none";
+            let height = item.get("height").and_then(Value::as_u64);
+            let resolution = item.get("resolution").and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| height.map(|h| format!("{h}p")))
+                .unwrap_or_else(|| if has_audio { "Audio".into() } else { "Unknown".into() });
+            let ext = item.get("ext").and_then(Value::as_str).unwrap_or("?").to_string();
+            let note = item.get("format_note").and_then(Value::as_str).unwrap_or("").to_string();
+            formats.push(VideoFormat { format_id: id.to_string(), ext, resolution, note, has_video, has_audio });
+        }
+    }
+    formats.sort_by(|a,b| b.has_video.cmp(&a.has_video).then_with(|| b.has_audio.cmp(&a.has_audio)).then_with(|| b.resolution.cmp(&a.resolution)));
+    let languages = |key: &str| -> Vec<String> {
+        data.get(key).and_then(Value::as_object).map(|map| map.keys().cloned().collect()).unwrap_or_default()
+    };
+    Ok(VideoInfo { title, duration, formats, subtitles: languages("subtitles"), automatic_captions: languages("automatic_captions") })
+}
