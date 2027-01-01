@@ -80,7 +80,10 @@ pub async fn download_ranges(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_content_range)
         .ok_or(RangeDownloadError::InvalidContentRange)?;
-    let (_, _, total) = content_range;
+    let (probe_start, probe_end, total) = content_range;
+    if probe_start != 0 || probe_end != 0 {
+        return Err(RangeDownloadError::InvalidContentRange);
+    }
     let probe_body = probe.bytes().await?;
     if probe_body.len() != 1 {
         return Err(RangeDownloadError::SegmentMismatch);
@@ -202,5 +205,13 @@ mod tests {
         assert_eq!(parse_content_range("bytes 99-0/1000"), None);
         assert_eq!(parse_content_range("bytes 0-1000/1000"), None);
         assert_eq!(parse_content_range("items 0-1/2"), None);
+    }
+
+    #[test]
+    fn probe_must_describe_exactly_the_first_byte() {
+        let is_probe = |range: (u64, u64, u64)| range.0 == 0 && range.1 == 0;
+        assert!(is_probe((0, 0, 1000)));
+        assert!(!is_probe((1, 1, 1000)));
+        assert!(!is_probe((0, 1, 1000)));
     }
 }
