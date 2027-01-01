@@ -2,52 +2,60 @@
 
 A native Windows download manager built with Rust and Tauri 2.
 
-## Goals
-- Compact desktop interface for Windows 10 and Windows 11+.
-- General-purpose downloads for files of any type: games, installers, applications, archives, disk images, video, audio, images, documents, and unknown or custom file extensions. The downloader must not impose an allowlist of file extensions.
-- Broad website compatibility: support direct file URLs from ordinary websites and, through a separate site-adapter/media-extraction layer, supported pages that expose downloadable files or media.
-- Rust-first HTTP engine with adaptive parallel transfers, pause/resume, and recovery.
-- Persistent task metadata using SQLite.
-- Isolated, replaceable media/site extraction subsystem.
-- Dependency review, signed updates, and transparent licensing.
+## Current implementation status
 
-## Universal file-download behavior
-The ordinary file-download engine is intended to download any file that the supplied server URL makes available, regardless of its extension or whether it is a game, program, installer, archive, media file, or document. It should preserve the server-provided filename when safe, allow a user-selected filename and destination, and handle large files without loading the entire download into memory.
+This is an active development build, not yet a complete public release.
 
-High-speed mode should use HTTP byte ranges and parallel segments only when the server correctly supports them. The engine should adapt concurrency to server behavior, network throughput, file size, and disk performance, and fall back to a safe single-stream transfer when range requests are unsupported. No download manager can exceed limits imposed by the hosting server, network connection, storage device, authentication, or access restrictions.
+Implemented and covered by automated tests:
+- HTTP and HTTPS file downloads with parallel byte ranges when the server provides valid ranges and a stable validator; otherwise a single-stream fallback is used.
+- Up to three queued downloads at a time.
+- Live progress and transfer-speed display.
+- Pause, resume, cancel, and recovery of queued/interrupted tasks after restarting the app.
+- Durable manifests for verified range segments, allowing safe resume when the remote file validator still matches.
+- User-selected destination folders and Windows Downloads as the default.
+- Clipboard link detection (HTTP/HTTPS only); copying a link never starts a download automatically.
+- Download history, safe temporary-file cleanup, and separate actions to remove a record or a completed file.
+- Arabic and English interface.
 
-## Website compatibility
-The target is broad compatibility, not a promise that every URL on every website can be downloaded. A direct downloadable HTTP(S) URL can be handled by the general file engine. A webpage URL may require a dedicated extractor or site adapter to discover the actual download URL, available media formats, and permitted audio/subtitle tracks. Adapters must be isolated from the core downloader, replaceable as sites change, and reviewed for licensing, site terms, security, and maintenance before inclusion.
+Not yet implemented:
+- Video/site URL analysis and media-format selection. The “Video analysis” tab is currently a placeholder and is intentionally disabled; it does not yet extract formats, audio tracks, or subtitles.
+- Site adapters for pages that are not direct downloadable file URLs.
+- Automatic retries, configurable bandwidth limits, and advanced scheduling.
+- Signed Windows installers and a public release.
 
-Some websites require login, cookies, JavaScript challenges, or region-specific access. DRM-protected media, private content, and server-side restrictions cannot be bypassed by this application. The app must not claim universal support where an extractor cannot reliably access the content.
+## Download behavior
 
-## Clipboard convenience
-While the desktop app is running, it can detect copied HTTP(S) links from the system clipboard and prefill the download URL. It must not start a download without the user's explicit action.
+The ordinary file downloader accepts direct HTTP(S) URLs and does not restrict file extensions. Parallel mode is used only when the server returns valid byte-range responses and exposes a stable ETag or Last-Modified validator. Otherwise the app falls back to a single HTTP stream. The fallback restarts from the beginning after interruption; verified range segments can be resumed when the server representation remains unchanged.
 
-## Status
-The repository includes an initial HTTP Range transfer implementation and a Tauri command that saves a requested file in the Windows user's Downloads folder. It probes byte-range support, validates each `206 Partial Content` response and `Content-Range`, downloads up to 16 segments concurrently, and merges them in order. The desktop app also includes clipboard-link detection. This is an early milestone, **not a finished download manager**. Progress reporting, cancellation/pause/resume, durable queue recovery, robust website/media extraction, packaging, and release signing remain to be implemented and verified.
+A webpage URL is not necessarily a direct file URL. Sites that require JavaScript, login, cookies, or media extraction need a separate site-adapter layer. DRM, private content, and server-side access restrictions are not bypassed.
+
+## Windows installer and security warning
+
+The GitHub Actions workflow builds MSI and NSIS installers. Successful compilation and packaging do not mean the installers are code-signed or that the app has been runtime-tested on every Windows configuration.
+
+Unsigned installers may trigger Microsoft Defender SmartScreen's “Windows protected your PC” or unknown-publisher warning. This is expected for unsigned builds. A trustworthy publisher identity requires a valid Windows code-signing certificate and signing each distributed executable/installer. There is no safe source-code change that can guarantee removal of SmartScreen warnings without signing and publisher reputation. See WINDOWS-SIGNING.md.
 
 ## Stack
-Rust stable, Tauri 2, Tokio, Reqwest with Rustls. SQLite is planned for task persistence.
+
+Rust stable, Tauri 2, Tokio, Reqwest with Rustls.
 
 ## Development
+
 Install stable Rust and the Windows prerequisites for Tauri 2 (Microsoft C++ Build Tools and WebView2).
 
-```powershell
-cargo check --workspace
-cargo run --manifest-path src-tauri/Cargo.toml
-```
+Run cargo check --workspace, cargo test --workspace, and cargo run --manifest-path src-tauri/Cargo.toml from the repository root.
 
 ## Security
-Read [SECURITY.md](SECURITY.md) and [DEPENDENCIES.md](DEPENDENCIES.md). A successful build is not a security audit.
+
+Read SECURITY.md and WINDOWS-SIGNING.md. The project has not undergone an independent security audit. Do not treat a successful CI build as a security certification.
 
 ## Roadmap
-1. Establish the desktop shell and safe HTTP transfer foundation. (in progress)
-2. Add progress reporting, adaptive HTTP Range transfers, pause/resume, retries, and cancellation.
-3. Add SQLite persistence and crash-safe recovery.
-4. Build the compact task UI and Windows integration.
-5. Add a replaceable site-adapter/media extraction layer after licensing, security, and terms review.
-6. Add dependency checks, Windows packaging, signing, and releases.
+
+1. Strengthen transfer correctness, cancellation, retries, and recovery.
+2. Finish the Windows user experience and verify real installation/runtime behavior.
+3. Add a replaceable, license-reviewed media extraction subsystem and format-selection download flow.
+4. Add signed installers and a repeatable public release process.
 
 ## License
-Project code is MIT-licensed. Third-party dependencies and bundled tools retain their own licenses; see [DEPENDENCIES.md](DEPENDENCIES.md).
+
+Project code is MIT-licensed. Third-party dependencies and bundled tools retain their own licenses.
