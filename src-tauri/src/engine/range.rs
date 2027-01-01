@@ -18,7 +18,6 @@ use super::manifest::{self, DownloadManifest, SegmentRecord};
 
 const TARGET_SEGMENT_SIZE: u64 = 8 * 1024 * 1024;
 const MAX_SEGMENTS: usize = 16;
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Error)]
 pub enum RangeDownloadError {
@@ -145,6 +144,17 @@ pub async fn download_ranges(
     let count = total.div_ceil(TARGET_SEGMENT_SIZE).clamp(1, MAX_SEGMENTS as u64) as usize;
     let work_dir = work_dir(destination);
     tokio::fs::create_dir_all(&work_dir).await?;
+    // Recover an interrupted final-file promotion before touching the work
+    // directory. If the new destination exists, promotion had succeeded and
+    // only backup cleanup was interrupted; otherwise restore the old file.
+    let destination_backup = work_dir.join("destination.previous");
+    if tokio::fs::try_exists(&destination_backup).await? {
+        if tokio::fs::try_exists(destination).await? {
+            tokio::fs::remove_file(&destination_backup).await?;
+        } else {
+            tokio::fs::rename(&destination_backup, destination).await?;
+        }
+    }
     let validator_record = manifest_validator(&validator).ok_or(RangeDownloadError::RangeUnsupported)?;
     let mut ranges = Vec::with_capacity(count);
     let mut segments = Vec::with_capacity(count);

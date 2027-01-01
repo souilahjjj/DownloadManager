@@ -121,6 +121,18 @@ async fn start_range_download(
     let destination_dir = std::fs::canonicalize(&requested_dir).map_err(|e| format!("Could not resolve destination folder: {e}"))?;
     if !destination_dir.is_dir() { return Err("The selected destination is not a folder.".into()); }
     let destination_dir_text = destination_dir.to_string_lossy().into_owned();
+    let destination_key = destination_dir.join(name).to_string_lossy().to_lowercase();
+    {
+        let tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
+        let already_active = tasks.values().any(|task| {
+            if task.status != "queued" && task.status != "downloading" { return false; }
+            PathBuf::from(&task.destination_dir).join(&task.file_name)
+                .to_string_lossy().to_lowercase() == destination_key
+        });
+        if already_active {
+            return Err("A download is already active for this destination.".into());
+        }
+    }
 
     let id = format!("dl-{}", NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed));
     let task = DownloadTask {
