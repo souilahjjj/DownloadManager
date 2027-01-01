@@ -245,7 +245,7 @@ fn list_downloads(state: State<'_, Arc<DownloadManagerState>>) -> Result<Vec<Dow
 
 fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task: DownloadTask) {
     let task_id_for_handle = task.id.clone();
-    let task_state = Arc::clone(&task_state);
+    let task_state = Arc::clone(&state);
     let handle = tokio::spawn(async move {
         let permit = match Arc::clone(&task_state.slots).acquire_owned().await {
             Ok(permit) => permit,
