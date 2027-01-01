@@ -36,6 +36,24 @@ fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {
     (start <= end && end < total).then_some((start, end, total))
 }
 
+#[cfg(test)]
+mod content_range_tests {
+    use super::parse_content_range;
+
+    #[test]
+    fn parses_valid_content_range() {
+        assert_eq!(parse_content_range("bytes 128-255/1024"), Some((128, 255, 1024)));
+    }
+
+    #[test]
+    fn rejects_malformed_or_impossible_content_ranges() {
+        assert_eq!(parse_content_range("bytes 128-255/*"), None);
+        assert_eq!(parse_content_range("bytes 255-128/1024"), None);
+        assert_eq!(parse_content_range("bytes 0-1024/1024"), None);
+        assert_eq!(parse_content_range("items 0-1/2"), None);
+    }
+}
+
 /// Streams into an app-owned sibling partial file. If a previous attempt left
 /// bytes behind, request the remaining range; if the server ignores Range,
 /// safely restart from byte zero rather than appending a full response.
@@ -58,7 +76,17 @@ pub async fn download_to_path(
     if offset > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
     }
-    let mut response = request.send().await?.error_for_status()?;
+    let mut response = request.send().await?;
+
+    // A stale or oversized partial file can make a server answer 416.
+    // Discard that partial file and retry once from byte zero.
+    if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && offset > 0 {
+        drop(response);
+        tokio::fs::remove_file(&temp).await?;
+        offset = 0;
+        response = client.get(parsed.clone()).send().await?;
+    }
+    let mut response = response.error_for_status()?;
 
     let mut total = 0u64;
     let append = if offset > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
