@@ -2,16 +2,16 @@ mod engine;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
 };
-use serde::Serialize;
-use tauri::{Emitter, State};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
 use tokio::sync::Semaphore;
 
 static NEXT_TASK_ID: AtomicU64 = AtomicU64::new(1);
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DownloadTask {
     id: String,
@@ -28,14 +28,98 @@ struct DownloadTask {
 struct DownloadManagerState {
     tasks: Mutex<HashMap<String, DownloadTask>>,
     slots: Arc<Semaphore>,
+    store_path: PathBuf,
 }
 
 impl DownloadManagerState {
+    fn persist_locked(&self, tasks: &HashMap<String, DownloadTask>) {
+        if let Err(error) = persist_tasks(&self.store_path, tasks) {
+            tracing::error!("Could not persist download task list: {error}");
+        }
+    }
+
     fn update(&self, task: &DownloadTask) {
         if let Ok(mut tasks) = self.tasks.lock() {
             tasks.insert(task.id.clone(), task.clone());
+            self.persist_locked(&tasks);
         }
     }
+
+    // Progress events can arrive many times per second. Keep them in memory;
+    // durable task status is checkpointed at queue/start/finish boundaries,
+    // while completed byte-range segments have their own fsynced manifests.
+    fn update_progress(&self, task_id: &str, downloaded: u64, total: u64) -> Option<DownloadTask> {
+        let mut tasks = self.tasks.lock().ok()?;
+        let task = tasks.get_mut(task_id)?;
+        task.downloaded = downloaded;
+        task.total = total;
+        Some(task.clone())
+    }
+}
+
+fn persist_tasks(path: &Path, tasks: &HashMap<String, DownloadTask>) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let snapshot: Vec<&DownloadTask> = tasks.values().collect();
+    let bytes = serde_json::to_vec_pretty(&snapshot)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+    let temp = path.with_extension("json.tmp");
+    let backup = path.with_extension("json.bak");
+    {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+    }
+
+    // Windows rename does not replace an existing destination. Keep a backup
+    // while promoting the new snapshot so a crash cannot destroy the last one.
+    if path.exists() {
+        if backup.exists() { std::fs::remove_file(&backup)?; }
+        std::fs::rename(path, &backup)?;
+    }
+    if let Err(error) = std::fs::rename(&temp, path) {
+        if backup.exists() && !path.exists() {
+            let _ = std::fs::rename(&backup, path);
+        }
+        return Err(error);
+    }
+    if backup.exists() { std::fs::remove_file(backup)?; }
+    Ok(())
+}
+
+fn load_tasks(path: &Path) -> HashMap<String, DownloadTask> {
+    let source = if path.exists() {
+        Some(path.to_path_buf())
+    } else {
+        let backup = path.with_extension("json.bak");
+        backup.exists().then_some(backup)
+    };
+    let Some(source) = source else { return HashMap::new(); };
+    let bytes = match std::fs::read(source) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!("Could not read saved download tasks: {error}");
+            return HashMap::new();
+        }
+    };
+    let saved: Vec<DownloadTask> = match serde_json::from_slice(&bytes) {
+        Ok(tasks) => tasks,
+        Err(error) => {
+            tracing::warn!("Ignoring invalid saved download task list: {error}");
+            return HashMap::new();
+        }
+    };
+    saved.into_iter().map(|mut task| {
+        // A process exit leaves active work in one of these states. Queue it
+        // again; the range manifest will validate and reuse completed parts.
+        if task.status == "queued" || task.status == "downloading" {
+            task.status = "queued".into();
+            task.error = None;
+        }
+        (task.id.clone(), task)
+    }).collect()
 }
 
 #[tauri::command]
@@ -66,6 +150,7 @@ async fn delete_download(
     }
     let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
     tasks.remove(&task_id);
+    state.persist_locked(&tasks);
     Ok(())
 }
 
@@ -90,6 +175,68 @@ fn list_downloads(state: State<'_, Arc<DownloadManagerState>>) -> Result<Vec<Dow
     Ok(result)
 }
 
+fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task: DownloadTask) {
+    tokio::spawn(async move {
+        let permit = match Arc::clone(&state.slots).acquire_owned().await {
+            Ok(permit) => permit,
+            Err(error) => {
+                let mut failed = task;
+                failed.status = "failed".into();
+                failed.error = Some(error.to_string());
+                state.update(&failed);
+                let _ = app.emit("download-task-updated", &failed);
+                return;
+            }
+        };
+        let mut current = task;
+        current.status = "downloading".into();
+        state.update(&current);
+        let _ = app.emit("download-task-updated", &current);
+        let task_id = current.id.clone();
+
+        let result = async {
+            let downloads = PathBuf::from(&current.destination_dir);
+            if !downloads.is_dir() { return Err("The selected destination folder is no longer available.".into()); }
+            let destination = downloads.join(&current.file_name);
+            let client = reqwest::Client::builder()
+                .user_agent(concat!("DownloadManager/", env!("CARGO_PKG_VERSION")))
+                .redirect(reqwest::redirect::Policy::limited(10))
+                .build().map_err(|e| format!("Could not initialize HTTP client: {e}"))?;
+
+            let progress_state = Arc::clone(&state);
+            let progress_app = app.clone();
+            let progress_id = task_id.clone();
+            let progress = move |downloaded: u64, total: u64| {
+                if let Some(snapshot) = progress_state.update_progress(&progress_id, downloaded, total) {
+                    let _ = progress_app.emit("download-progress", &snapshot);
+                }
+            };
+
+            match engine::range::download_ranges(&client, &current.url, &destination, progress.clone()).await {
+                Ok(()) => {}
+                Err(engine::range::RangeDownloadError::RangeUnsupported) => {
+                    engine::downloader::download_to_path(&client, &current.url, &destination, progress)
+                        .await.map_err(|e| e.to_string())?;
+                }
+                Err(error) => return Err(error.to_string()),
+            }
+            Ok::<String, String>(destination.to_string_lossy().into_owned())
+        }.await;
+
+        current = {
+            let tasks = state.tasks.lock().ok();
+            tasks.and_then(|tasks| tasks.get(&task_id).cloned()).unwrap_or(current)
+        };
+        match result {
+            Ok(path) => { current.status = "completed".into(); current.path = Some(path); current.error = None; }
+            Err(error) => { current.status = "failed".into(); current.error = Some(error); }
+        }
+        state.update(&current);
+        let _ = app.emit("download-task-updated", &current);
+        drop(permit);
+    });
+}
+
 /// Queues a download and returns immediately. Up to three transfers run concurrently.
 #[tauri::command]
 async fn start_range_download(
@@ -109,7 +256,6 @@ async fn start_range_download(
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("Only HTTP and HTTPS URLs are allowed.".into());
     }
-
     let requested_dir = match destination_dir {
         Some(value) if !value.trim().is_empty() => PathBuf::from(value.trim()),
         _ => {
@@ -133,7 +279,6 @@ async fn start_range_download(
             return Err("A download is already active for this destination.".into());
         }
     }
-
     let id = format!("dl-{}", NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed));
     let task = DownloadTask {
         id: id.clone(), url: parsed.to_string(), file_name: name.to_owned(),
@@ -141,74 +286,7 @@ async fn start_range_download(
     };
     state.update(&task);
     let _ = app.emit("download-task-updated", &task);
-
-    let state = Arc::clone(&state);
-    let app_handle = app.clone();
-    let task_id = id.clone();
-    tokio::spawn(async move {
-        let permit = match Arc::clone(&state.slots).acquire_owned().await {
-            Ok(permit) => permit,
-            Err(error) => {
-                let mut failed = task;
-                failed.status = "failed".into();
-                failed.error = Some(error.to_string());
-                state.update(&failed);
-                let _ = app_handle.emit("download-task-updated", &failed);
-                return;
-            }
-        };
-        let mut current = task;
-        current.status = "downloading".into();
-        state.update(&current);
-        let _ = app_handle.emit("download-task-updated", &current);
-
-        let result = async {
-            let downloads = PathBuf::from(&current.destination_dir);
-            if !downloads.is_dir() { return Err("The selected destination folder is no longer available.".into()); }
-            let destination = downloads.join(&current.file_name);
-            let client = reqwest::Client::builder()
-                .user_agent(concat!("DownloadManager/", env!("CARGO_PKG_VERSION")))
-                .redirect(reqwest::redirect::Policy::limited(10))
-                .build().map_err(|e| format!("Could not initialize HTTP client: {e}"))?;
-
-            let progress_state = Arc::clone(&state);
-            let progress_app = app_handle.clone();
-            let progress_id = task_id.clone();
-            let progress = move |downloaded: u64, total: u64| {
-                let snapshot = {
-                    let mut tasks = match progress_state.tasks.lock() { Ok(v) => v, Err(_) => return };
-                    let Some(task) = tasks.get_mut(&progress_id) else { return };
-                    task.downloaded = downloaded;
-                    task.total = total;
-                    task.clone()
-                };
-                let _ = progress_app.emit("download-progress", &snapshot);
-            };
-
-            match engine::range::download_ranges(&client, &current.url, &destination, progress.clone()).await {
-                Ok(()) => {}
-                Err(engine::range::RangeDownloadError::RangeUnsupported) => {
-                    engine::downloader::download_to_path(&client, &current.url, &destination, progress)
-                        .await.map_err(|e| e.to_string())?;
-                }
-                Err(error) => return Err(error.to_string()),
-            }
-            Ok::<String, String>(destination.to_string_lossy().into_owned())
-        }.await;
-
-        current = {
-            let tasks = state.tasks.lock().ok();
-            tasks.and_then(|tasks| tasks.get(&task_id).cloned()).unwrap_or(current)
-        };
-        match result {
-            Ok(path) => { current.status = "completed".into(); current.path = Some(path); }
-            Err(error) => { current.status = "failed".into(); current.error = Some(error); }
-        }
-        state.update(&current);
-        let _ = app_handle.emit("download-task-updated", &current);
-        drop(permit);
-    });
-
+    launch_download(app, Arc::clone(&state), task);
     Ok(id)
 }
 
@@ -222,10 +300,27 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(Arc::new(DownloadManagerState {
-            tasks: Mutex::new(HashMap::new()),
-            slots: Arc::new(Semaphore::new(3)),
-        }))
+        .setup(|app| {
+            let store_path = app.path().app_data_dir()?.join("downloads.json");
+            let tasks = load_tasks(&store_path);
+            let next_id = tasks.keys()
+                .filter_map(|id| id.strip_prefix("dl-")?.parse::<u64>().ok())
+                .max().unwrap_or(0).saturating_add(1);
+            NEXT_TASK_ID.store(next_id, Ordering::Relaxed);
+            let state = Arc::new(DownloadManagerState {
+                tasks: Mutex::new(tasks.clone()),
+                slots: Arc::new(Semaphore::new(3)),
+                store_path,
+            });
+            app.manage(Arc::clone(&state));
+            // Relaunch interrupted transfers after the application state is
+            // registered. The downloader validates the remote validator and
+            // resumes only fully verified segments from its durable manifest.
+            for task in tasks.into_values().filter(|task| task.status == "queued") {
+                launch_download(app.handle().clone(), Arc::clone(&state), task);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             app_version, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download
         ])
