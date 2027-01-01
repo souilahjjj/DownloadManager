@@ -13,6 +13,8 @@ pub enum DownloadError {
     UnsupportedScheme,
     #[error("request failed: {0}")]
     Request(#[from] reqwest::Error),
+    #[error("downloaded data length did not match the advertised length")]
+    LengthMismatch,
     #[error("file operation failed: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -53,6 +55,10 @@ pub async fn download_to_path(
     file.flush().await?;
     file.sync_all().await?;
     drop(file);
+
+    if total > 0 && downloaded != total {
+        return Err(DownloadError::LengthMismatch);
+    }
 
     if tokio::fs::try_exists(destination).await? {
         tokio::fs::remove_file(destination).await?;
