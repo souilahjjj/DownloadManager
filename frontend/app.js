@@ -20,7 +20,7 @@ const messages = {
     videoUnavailable: "فحص الرابط المباشر.",
     fileReady: "جاهز. انسخ رابط HTTP أو HTTPS وسألتقطه تلقائياً.",
     captured: "تم التقاط الرابط المنسوخ. راجع الاسم ثم اضغط ابدأ التحميل.",
-    missing: "أدخل رابط التحميل واسم الملف.",
+    missing: "أدخل رابط التحميل واسم الملف.", missingUrl: "أدخل الرابط المراد فحصه.",
     invalid: "الرابط غير صالح.", protocol: "يسمح فقط بروابط HTTP وHTTPS.",
     checking: "جارٍ فحص دعم الاتصالات المتوازية وبدء التنزيل…",
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
@@ -41,7 +41,7 @@ const messages = {
     videoUnavailable: "Direct link inspection.",
     fileReady: "Ready. Copy an HTTP or HTTPS link and it will be picked up automatically.",
     captured: "Copied link detected. Check the filename, then press Start download.",
-    missing: "Enter both a download URL and a file name.",
+    missing: "Enter both a download URL and a file name.", missingUrl: "Enter a URL to inspect.",
     invalid: "The URL is invalid.", protocol: "Only HTTP and HTTPS URLs are allowed.",
     checking: "Checking parallel range support and starting download…",
     downloading: "Downloading…", complete: "Download complete: ",
@@ -153,7 +153,7 @@ videoTab.addEventListener("click", () => selectMode("video"));
 
 document.getElementById("analyze").addEventListener("click", async () => {
   const rawUrl = document.getElementById("video-url").value.trim();
-  if (!rawUrl) { setStatus("missing"); return; }
+  if (!rawUrl) { setStatus("missingUrl"); return; }
   let parsed;
   try { parsed = new URL(rawUrl); } catch { setStatus("invalid"); return; }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
