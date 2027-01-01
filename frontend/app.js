@@ -55,6 +55,9 @@ let language = "ar";
 let currentMode = "file";
 let busy = false;
 let lastClipboardUrl = "";
+let lastBytes = 0;
+let lastTime = Date.now();
+let currentSpeed = 0;
 
 function t(key) { return messages[language][key]; }
 
@@ -156,9 +159,9 @@ startButton.addEventListener("click", async () => {
   const downloadedText = document.getElementById("downloaded-value");
   progressBar.style.width = "0%";
   progressText.textContent = "0%";
-  let lastBytes = 0;
-  let lastTime = Date.now();
-  let currentSpeed = 0;
+  lastBytes = 0;
+  lastTime = Date.now();
+  currentSpeed = 0;
   try {
     const savedPath = await window.__TAURI__.core.invoke("start_range_download", { url, fileName });
     setStatus("complete", savedPath);
