@@ -12,7 +12,7 @@ use std::{
 
 use futures_util::{stream, StreamExt, TryStreamExt};
 use thiserror::Error;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
 const TARGET_SEGMENT_SIZE: u64 = 8 * 1024 * 1024;
 const MAX_SEGMENTS: usize = 16;
