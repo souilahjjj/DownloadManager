@@ -30,6 +30,10 @@ The ordinary file downloader accepts direct HTTP(S) URLs and does not restrict f
 
 A webpage URL is not necessarily a direct file URL. The built-in inspector can identify common HTML page responses, but sites that require JavaScript, login, cookies, or media extraction need a separate site-adapter layer. DRM, private content, and server-side access restrictions are not bypassed.
 
+## Application icon and desktop shortcut
+
+The branded icon source is `src-tauri/icons/download-manager.svg`. The Windows build generates the platform icon set with `cargo tauri icon icons/download-manager.svg` before packaging. The NSIS installer creates a `DownloadManager` shortcut on the current user's desktop and removes it when the app is uninstalled. The MSI package continues to use its standard shortcuts.
+
 ## Windows installer and security warning
 
 The GitHub Actions workflow builds MSI and NSIS installers. Successful compilation and packaging do not mean the installers are code-signed or that the app has been runtime-tested on every Windows configuration.
@@ -54,7 +58,7 @@ Read SECURITY.md and WINDOWS-SIGNING.md. The project has not undergone an indepe
 
 1. Strengthen transfer correctness, cancellation, retries, and recovery.
 2. Finish the Windows user experience and verify real installation/runtime behavior.
-3. Add a replaceable, license-reviewed media extraction subsystem and format-selection download flow.
+3. Add and test a replaceable, license-reviewed media extraction subsystem and format-selection download flow.
 4. Add signed installers and a repeatable public release process.
 
 ## License
