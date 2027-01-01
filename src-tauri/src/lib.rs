@@ -90,36 +90,37 @@ fn persist_tasks(path: &Path, tasks: &HashMap<String, DownloadTask>) -> std::io:
 }
 
 fn load_tasks(path: &Path) -> HashMap<String, DownloadTask> {
-    let source = if path.exists() {
-        Some(path.to_path_buf())
-    } else {
-        let backup = path.with_extension("json.bak");
-        backup.exists().then_some(backup)
-    };
-    let Some(source) = source else { return HashMap::new(); };
-    let bytes = match std::fs::read(source) {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            tracing::warn!("Could not read saved download tasks: {error}");
-            return HashMap::new();
-        }
-    };
-    let saved: Vec<DownloadTask> = match serde_json::from_slice(&bytes) {
-        Ok(tasks) => tasks,
-        Err(error) => {
-            tracing::warn!("Ignoring invalid saved download task list: {error}");
-            return HashMap::new();
-        }
-    };
-    saved.into_iter().map(|mut task| {
-        // A process exit leaves active work in one of these states. Queue it
-        // again; the range manifest will validate and reuse completed parts.
-        if task.status == "queued" || task.status == "downloading" {
-            task.status = "queued".into();
-            task.error = None;
-        }
-        (task.id.clone(), task)
-    }).collect()
+    let backup = path.with_extension("json.bak");
+    let mut candidates = Vec::new();
+    if path.exists() { candidates.push(path.to_path_buf()); }
+    if backup.exists() { candidates.push(backup); }
+
+    for source in candidates {
+        let bytes = match std::fs::read(&source) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                tracing::warn!("Could not read saved download tasks from {}: {error}", source.display());
+                continue;
+            }
+        };
+        let saved: Vec<DownloadTask> = match serde_json::from_slice(&bytes) {
+            Ok(tasks) => tasks,
+            Err(error) => {
+                tracing::warn!("Ignoring invalid saved download task list at {}: {error}", source.display());
+                continue;
+            }
+        };
+        return saved.into_iter().map(|mut task| {
+            // A process exit leaves active work in one of these states. Queue it
+            // again; the range manifest will validate and reuse completed parts.
+            if task.status == "queued" || task.status == "downloading" {
+                task.status = "queued".into();
+                task.error = None;
+            }
+            (task.id.clone(), task)
+        }).collect();
+    }
+    HashMap::new()
 }
 
 #[tauri::command]
@@ -326,4 +327,75 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");
+}
+
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::{load_tasks, persist_tasks, DownloadTask};
+    use std::{collections::HashMap, path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
+
+    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(1);
+
+    fn test_path() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "download-manager-persistence-{}-{}",
+            std::process::id(),
+            NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed)
+        )).join("downloads.json")
+    }
+
+    fn task(status: &str) -> DownloadTask {
+        DownloadTask {
+            id: "dl-7".into(),
+            url: "https://example.com/file.zip".into(),
+            file_name: "file.zip".into(),
+            status: status.into(),
+            downloaded: 128,
+            total: 1024,
+            path: None,
+            destination_dir: "C:\\\\Downloads".into(),
+            error: (status == "downloading").then(|| "interrupted".into()),
+        }
+    }
+
+    #[test]
+    fn persists_and_restores_download_tasks() {
+        let path = test_path();
+        let mut tasks = HashMap::new();
+        tasks.insert("dl-7".into(), task("completed"));
+        persist_tasks(&path, &tasks).unwrap();
+        let restored = load_tasks(&path);
+        assert_eq!(restored.get("dl-7").map(|item| item.status.as_str()), Some("completed"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn interrupted_tasks_are_requeued_on_restore() {
+        let path = test_path();
+        let mut tasks = HashMap::new();
+        tasks.insert("dl-7".into(), task("downloading"));
+        persist_tasks(&path, &tasks).unwrap();
+        let restored = load_tasks(&path);
+        let restored_task = restored.get("dl-7").unwrap();
+        assert_eq!(restored_task.status, "queued");
+        assert!(restored_task.error.is_none());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn corrupt_primary_snapshot_falls_back_to_backup() {
+        let path = test_path();
+        let backup = path.with_extension("json.bak");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut tasks = HashMap::new();
+        tasks.insert("dl-7".into(), task("queued"));
+        persist_tasks(&backup.with_extension("json"), &tasks).unwrap();
+        // Move the valid snapshot into the backup location, simulating a crash
+        // after preserving the old snapshot but before promoting the new one.
+        std::fs::rename(backup.with_extension("json"), &backup).unwrap();
+        std::fs::write(&path, b"{corrupt").unwrap();
+        assert!(load_tasks(&path).contains_key("dl-7"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
 }
