@@ -172,7 +172,7 @@ document.getElementById("analyze").addEventListener("click", async () => {
       return;
     }
     urlInput.value = info.finalUrl;
-    nameInput.value = info.fileName || filenameFromUrl(new URL(info.finalUrl));
+    nameInput.value = filenameFromUrl(new URL(info.finalUrl));
     selectMode("file");
     const size = info.size ? formatBytes(info.size) : (language === "ar" ? "الحجم غير معروف" : "size unknown");
     const ranges = info.supportsRanges
