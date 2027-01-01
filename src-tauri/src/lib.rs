@@ -245,21 +245,22 @@ fn list_downloads(state: State<'_, Arc<DownloadManagerState>>) -> Result<Vec<Dow
 
 fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task: DownloadTask) {
     let task_id_for_handle = task.id.clone();
+    let task_state = Arc::clone(&task_state);
     let handle = tokio::spawn(async move {
-        let permit = match Arc::clone(&state.slots).acquire_owned().await {
+        let permit = match Arc::clone(&task_state.slots).acquire_owned().await {
             Ok(permit) => permit,
             Err(error) => {
                 let mut failed = task;
                 failed.status = "failed".into();
                 failed.error = Some(error.to_string());
-                state.update(&failed);
+                task_state.update(&failed);
                 let _ = app.emit("download-task-updated", &failed);
                 return;
             }
         };
         let mut current = task;
         current.status = "downloading".into();
-        state.update(&current);
+        task_state.update(&current);
         let _ = app.emit("download-task-updated", &current);
         let task_id = current.id.clone();
 
@@ -272,7 +273,7 @@ fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task
                 .redirect(reqwest::redirect::Policy::limited(10))
                 .build().map_err(|e| format!("Could not initialize HTTP client: {e}"))?;
 
-            let progress_state = Arc::clone(&state);
+            let progress_state = Arc::clone(&task_state);
             let progress_app = app.clone();
             let progress_id = task_id.clone();
             let progress = move |downloaded: u64, total: u64| {
@@ -293,14 +294,14 @@ fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task
         }.await;
 
         current = {
-            let tasks = state.tasks.lock().ok();
+            let tasks = task_state.tasks.lock().ok();
             tasks.and_then(|tasks| tasks.get(&task_id).cloned()).unwrap_or(current)
         };
         match result {
             Ok(path) => { current.status = "completed".into(); current.path = Some(path); current.error = None; }
             Err(error) => { current.status = "failed".into(); current.error = Some(error); }
         }
-        state.update(&current);
+        task_state.update(&current);
         let _ = app.emit("download-task-updated", &current);
         drop(permit);
     });
