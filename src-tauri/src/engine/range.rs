@@ -59,6 +59,7 @@ pub async fn download_ranges(
     client: &reqwest::Client,
     url: &str,
     destination: &Path,
+    on_progress: impl Fn(u64, u64) + Send + Sync + 'static,
 ) -> Result<(), RangeDownloadError> {
     let parsed = reqwest::Url::parse(url).map_err(|_| RangeDownloadError::UnsupportedScheme)?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -88,6 +89,8 @@ pub async fn download_ranges(
     let count = ((total + TARGET_SEGMENT_SIZE - 1) / TARGET_SEGMENT_SIZE)
         .clamp(1, MAX_SEGMENTS as u64) as usize;
     let base = temp_base(destination);
+    let completed = std::sync::Arc::new(AtomicU64::new(0));
+    let on_progress = std::sync::Arc::new(on_progress);
     let mut ranges = Vec::with_capacity(count);
     for index in 0..count {
         let start = total.saturating_mul(index as u64) / count as u64;
@@ -99,6 +102,8 @@ pub async fn download_ranges(
         let client = client.clone();
         let url = parsed.clone();
         let part_path = PathBuf::from(format!("{}.part-{index}", base.display()));
+        let completed = completed.clone();
+        let on_progress = on_progress.clone();
         async move {
             let response = client
                 .get(url)
@@ -117,11 +122,22 @@ pub async fn download_ranges(
             if actual != (start, end, total) {
                 return Err(RangeDownloadError::SegmentMismatch);
             }
-            let bytes = response.bytes().await?;
-            if bytes.len() as u64 != end - start + 1 {
+            let expected = end - start + 1;
+            let mut file = tokio::fs::File::create(&part_path).await?;
+            let mut received = 0u64;
+            let mut body = response.bytes_stream();
+            while let Some(chunk) = body.next().await {
+                let chunk = chunk?;
+                file.write_all(&chunk).await?;
+                received = received.saturating_add(chunk.len() as u64);
+                let all = completed.fetch_add(chunk.len() as u64, Ordering::Relaxed)
+                    .saturating_add(chunk.len() as u64);
+                on_progress(all, total);
+            }
+            file.flush().await?;
+            if received != expected {
                 return Err(RangeDownloadError::LengthMismatch);
             }
-            tokio::fs::write(&part_path, &bytes).await?;
             Ok::<_, RangeDownloadError>((index, part_path))
         }
     }))

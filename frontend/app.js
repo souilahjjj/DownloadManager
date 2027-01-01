@@ -26,6 +26,7 @@ const messages = {
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
     failed: "فشل التنزيل: ",
     foot: "يراقب البرنامج الحافظة أثناء تشغيله لالتقاط روابط HTTP وHTTPS فقط. لا يبدأ أي تنزيل تلقائياً. يدعم التنزيل المتوازي عندما يسمح الخادم بذلك.",
+    progress: "التقدم", speed: "السرعة", downloaded: "تم تنزيل",
     switch: "English", langName: "ar"
   },
   en: {
@@ -45,6 +46,7 @@ const messages = {
     downloading: "Downloading…", complete: "Download complete: ",
     failed: "Download failed: ",
     foot: "While the app is open, it watches the clipboard for HTTP and HTTPS links only. Downloads never start automatically. Parallel transfers are used when supported by the server.",
+    progress: "Progress", speed: "Speed", downloaded: "Downloaded",
     switch: "العربية", langName: "en"
   }
 };
@@ -80,6 +82,9 @@ function applyLanguage(nextLanguage) {
   languageToggle.setAttribute("aria-label", en ? "Switch to Arabic" : "التبديل إلى الإنجليزية");
   startButton.textContent = busy ? t("downloading") : t("start");
   setStatus(currentMode === "video" ? "videoUnavailable" : "ready");
+  document.getElementById("progress-label").textContent = t("progress");
+  document.getElementById("speed-label").textContent = t("speed");
+  document.getElementById("downloaded-label").textContent = t("downloaded");
   try { localStorage.setItem("download-manager-language", language); } catch { /* Storage may be unavailable. */ }
 }
 
@@ -145,6 +150,15 @@ startButton.addEventListener("click", async () => {
   startButton.disabled = true;
   startButton.textContent = t("downloading");
   setStatus("checking");
+  const progressBar = document.getElementById("progress-bar");
+  const progressText = document.getElementById("progress-text");
+  const speedText = document.getElementById("speed-value");
+  const downloadedText = document.getElementById("downloaded-value");
+  progressBar.style.width = "0%";
+  progressText.textContent = "0%";
+  let lastBytes = 0;
+  let lastTime = Date.now();
+  let currentSpeed = 0;
   try {
     const savedPath = await window.__TAURI__.core.invoke("start_range_download", { url, fileName });
     setStatus("complete", savedPath);
@@ -155,6 +169,31 @@ startButton.addEventListener("click", async () => {
     startButton.disabled = false;
     startButton.textContent = t("start");
   }
+});
+
+function formatBytes(value) {
+  if (!Number.isFinite(value) || value < 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let amount = value, unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
+  return `${amount.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+window.__TAURI__.event.listen("download-progress", event => {
+  let data;
+  try { data = JSON.parse(event.payload); } catch { return; }
+  const now = Date.now();
+  const elapsed = (now - lastTime) / 1000;
+  if (elapsed >= 0.25) {
+    currentSpeed = Math.max(0, data.downloaded - lastBytes) / elapsed;
+    lastBytes = data.downloaded;
+    lastTime = now;
+  }
+  const percent = data.total > 0 ? Math.min(100, data.downloaded / data.total * 100) : 0;
+  document.getElementById("progress-bar").style.width = `${percent}%`;
+  document.getElementById("progress-text").textContent = data.total > 0 ? `${percent.toFixed(1)}%` : "—";
+  document.getElementById("speed-value").textContent = `${formatBytes(currentSpeed)}/s`;
+  document.getElementById("downloaded-value").textContent = data.total > 0 ? `${formatBytes(data.downloaded)} / ${formatBytes(data.total)}` : formatBytes(data.downloaded);
 });
 
 let savedLanguage = "ar";

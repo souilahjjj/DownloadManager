@@ -1,6 +1,7 @@
 mod engine;
 
 use std::path::PathBuf;
+use tauri::Emitter;
 
 #[tauri::command]
 fn app_version() -> &'static str {
@@ -17,7 +18,7 @@ fn read_clipboard_text() -> Option<String> {
 /// Downloads a file to the current Windows user's Downloads directory.
 /// `file_name` must be a plain filename, never a path.
 #[tauri::command]
-async fn start_range_download(url: String, file_name: String) -> Result<String, String> {
+async fn start_range_download(app: tauri::AppHandle, url: String, file_name: String) -> Result<String, String> {
     let name = file_name.trim();
     if name.is_empty()
         || name == "."
@@ -41,10 +42,16 @@ async fn start_range_download(url: String, file_name: String) -> Result<String, 
         .build()
         .map_err(|e| format!("Could not initialize HTTP client: {e}"))?;
 
-    match engine::range::download_ranges(&client, &url, &destination).await {
+    let progress_app = app.clone();
+    let progress = move |downloaded: u64, total: u64| {
+        let payload = format!(r#"{{"downloaded":{downloaded},"total":{total}}}"#);
+        let _ = progress_app.emit("download-progress", payload);
+    };
+
+    match engine::range::download_ranges(&client, &url, &destination, progress.clone()).await {
         Ok(()) => {}
         Err(engine::range::RangeDownloadError::RangeUnsupported) => {
-            engine::downloader::download_to_path(&client, &url, &destination)
+            engine::downloader::download_to_path(&client, &url, &destination, progress)
                 .await
                 .map_err(|e| e.to_string())?;
         }

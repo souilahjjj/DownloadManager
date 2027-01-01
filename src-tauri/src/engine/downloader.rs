@@ -29,6 +29,7 @@ pub async fn download_to_path(
     client: &reqwest::Client,
     url: &str,
     destination: &Path,
+    on_progress: impl Fn(u64, u64) + Send + Sync + 'static,
 ) -> Result<(), DownloadError> {
     let parsed = reqwest::Url::parse(url).map_err(|_| DownloadError::UnsupportedScheme)?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -36,12 +37,17 @@ pub async fn download_to_path(
     }
 
     let response = client.get(parsed).send().await?.error_for_status()?;
+    let total = response.content_length().unwrap_or(0);
+    let mut downloaded = 0u64;
     let temp = temporary_path(destination);
     let mut file = tokio::fs::File::create(&temp).await?;
     let mut stream = response.bytes_stream();
 
     while let Some(chunk) = stream.next().await {
-        file.write_all(&chunk?).await?;
+        let chunk = chunk?;
+        file.write_all(&chunk).await?;
+        downloaded = downloaded.saturating_add(chunk.len() as u64);
+        on_progress(downloaded, total);
     }
 
     file.flush().await?;
