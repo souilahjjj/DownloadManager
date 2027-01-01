@@ -218,3 +218,35 @@ mod tests {
         assert!(manifest.validate().is_err());
     }
 }
+    #[tokio::test]
+    async fn snapshot_round_trip_uses_validated_persisted_data() {
+        let dir = std::env::temp_dir().join(format!(
+            "download-manager-manifest-test-{}-{}",
+            std::process::id(),
+            super::NEXT_SNAPSHOT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let expected = sample();
+        let path = super::write_snapshot(&dir, &expected).await.unwrap();
+        assert!(path.file_name().unwrap().to_string_lossy().starts_with("manifest-"));
+
+        let actual = super::read_latest_snapshot(&dir).await.unwrap().unwrap();
+        assert_eq!(actual, expected);
+
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn reader_ignores_interrupted_snapshot_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "download-manager-manifest-corrupt-test-{}-{}",
+            std::process::id(),
+            super::NEXT_SNAPSHOT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        tokio::fs::write(dir.join("manifest-00000000000000000000000000000001-00000001.json"), b"{")
+            .await.unwrap();
+
+        assert!(super::read_latest_snapshot(&dir).await.unwrap().is_none());
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
+
