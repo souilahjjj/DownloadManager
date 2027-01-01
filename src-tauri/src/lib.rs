@@ -126,6 +126,45 @@ fn load_tasks(path: &Path) -> HashMap<String, DownloadTask> {
 #[tauri::command]
 fn app_version() -> &'static str { env!("CARGO_PKG_VERSION") }
 
+fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+async fn cleanup_task_artifacts(task: &DownloadTask, destination: &Path) -> Result<(), String> {
+    // The single-stream temporary file is a sibling with an exact, app-owned name.
+    let single_part = append_suffix(destination, ".download-part");
+    match tokio::fs::symlink_metadata(&single_part).await {
+        Ok(meta) if meta.file_type().is_file() => {
+            tokio::fs::remove_file(&single_part).await
+                .map_err(|e| format!("Could not remove temporary download file: {e}"))?;
+        }
+        Ok(_) => return Err("Refusing to remove a non-file temporary download artifact.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect temporary download file: {error}")),
+    }
+
+    // Only remove a range work directory when its validated manifest names this
+    // exact destination. Never recursively delete an unverified directory.
+    let work_dir = append_suffix(destination, ".download-manager");
+    match tokio::fs::symlink_metadata(&work_dir).await {
+        Ok(meta) if meta.file_type().is_dir() && !meta.file_type().is_symlink() => {
+            let manifest = engine::manifest::read_latest_snapshot(&work_dir).await
+                .map_err(|e| format!("Could not verify temporary download data: {e}"))?;
+            if manifest.is_some_and(|saved| saved.destination == destination) {
+                tokio::fs::remove_dir_all(&work_dir).await
+                    .map_err(|e| format!("Could not remove temporary download data: {e}"))?;
+            }
+        }
+        Ok(_) => return Err("Refusing to remove an unexpected download work path.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect download work path: {error}")),
+    }
+    let _ = task;
+    Ok(())
+}
+
 #[tauri::command]
 async fn delete_download(
     state: State<'_, Arc<DownloadManagerState>>,
@@ -140,18 +179,45 @@ async fn delete_download(
         }
         task.clone()
     };
+
+    let destination_dir = PathBuf::from(&task.destination_dir);
+    let file_name = Path::new(&task.file_name);
+    if file_name.components().count() != 1 || file_name.file_name().is_none() {
+        return Err("Refusing to delete a task with an unsafe destination name.".into());
+    }
+    let destination = destination_dir.join(file_name);
+    if let Some(saved_path) = task.path.as_deref() {
+        let saved = PathBuf::from(saved_path);
+        if saved != destination {
+            return Err("The saved file path does not match this task's destination.".into());
+        }
+    }
+
     if delete_file {
-        if let Some(path) = task.path.as_ref() {
-            let file = PathBuf::from(path);
-            if file.exists() {
-                tokio::fs::remove_file(&file).await
-                    .map_err(|e| format!("Could not delete downloaded file: {e}"))?;
+        if let Some(saved_path) = task.path.as_deref() {
+            let file = PathBuf::from(saved_path);
+            match tokio::fs::symlink_metadata(&file).await {
+                Ok(meta) if meta.file_type().is_file() => {
+                    tokio::fs::remove_file(&file).await
+                        .map_err(|e| format!("Could not delete downloaded file: {e}"))?;
+                }
+                Ok(_) => return Err("Refusing to delete a path that is not a regular file.".into()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("Could not inspect downloaded file: {error}")),
             }
         }
     }
+
+    // Removing a record also removes verified, task-owned temporary data. The
+    // completed destination itself is retained unless delete_file was selected.
+    cleanup_task_artifacts(&task, &destination).await?;
+
     let mut tasks = state.tasks.lock().map_err(|_| "Download task state is unavailable.")?;
-    tasks.remove(&task_id);
-    state.persist_locked(&tasks);
+    let removed = tasks.remove(&task_id).ok_or_else(|| "Download task was not found.".to_string())?;
+    if let Err(error) = persist_tasks(&state.store_path, &tasks) {
+        tasks.insert(task_id, removed);
+        return Err(format!("Could not save the updated download list: {error}"));
+    }
     Ok(())
 }
 
