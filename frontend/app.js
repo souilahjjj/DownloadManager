@@ -200,6 +200,8 @@ function renderTasks(tasks) {
   const labels = {
     queued: language === "ar" ? "في الانتظار" : "Queued",
     downloading: language === "ar" ? "جارٍ التنزيل" : "Downloading",
+    paused: language === "ar" ? "متوقف مؤقتاً" : "Paused",
+    cancelled: language === "ar" ? "ملغى" : "Cancelled",
     completed: language === "ar" ? "مكتمل" : "Completed",
     failed: language === "ar" ? "فشل" : "Failed"
   };
@@ -218,7 +220,32 @@ function renderTasks(tasks) {
     const result = task.path || task.error || task.url;
     detail.textContent = [destination, result].filter(Boolean).join(" · ") + percent;
     card.append(name, status, detail);
-    if (task.status === "completed" || task.status === "failed") {
+
+    const addTaskAction = (label, command) => {
+      const action = document.createElement("button");
+      action.type = "button";
+      action.textContent = label;
+      action.addEventListener("click", async () => {
+        action.disabled = true;
+        try {
+          await window.__TAURI__.core.invoke(command, { taskId: task.id });
+          await refreshTasks();
+        } catch (error) {
+          action.disabled = false;
+          setStatus("failed", String(error));
+        }
+      });
+      card.append(action);
+    };
+
+    if (task.status === "queued" || task.status === "downloading") {
+      addTaskAction(language === "ar" ? "إيقاف مؤقت" : "Pause", "pause_download");
+      addTaskAction(language === "ar" ? "إلغاء" : "Cancel", "cancel_download");
+    } else if (task.status === "paused") {
+      addTaskAction(language === "ar" ? "استئناف" : "Resume", "resume_download");
+      addTaskAction(language === "ar" ? "إلغاء" : "Cancel", "cancel_download");
+    }
+    if (task.status === "completed" || task.status === "failed" || task.status === "cancelled") {
       const addDeleteAction = (deleteFile) => {
         const remove = document.createElement("button");
         remove.type = "button";
