@@ -1,26 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <title>DownloadManager</title>
     <style>
-      :root { font-family: "Segoe UI", sans-serif; color: #edf2fb; background: #101722; font-synthesis: none; }
+      :root { font-family: "Segoe UI", Tahoma, sans-serif; color: #e8eef8; background: #0c1420; font-synthesis: none; }
       * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 22px; }
-      main { width: min(720px, 100%); padding: 28px; border: 1px solid #29384b; border-radius: 18px; background: #172231; box-shadow: 0 24px 70px #0005; }
-      header { display: flex; align-items: center; gap: 13px; margin-bottom: 24px; }
-      .mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: #2563eb; font-size: 21px; }
-      h1 { margin: 0; font-size: 21px; letter-spacing: -.3px; }
-      .sub { margin: 4px 0 0; color: #91a1b7; font-size: 12px; }
-      label { display: block; margin: 17px 0 7px; color: #bdc9d9; font-size: 12px; font-weight: 600; }
-      input { width: 100%; padding: 12px 13px; border: 1px solid #34465d; border-radius: 9px; outline: none; background: #101a28; color: #f5f8fc; font: inherit; font-size: 13px; }
-      input:focus { border-color: #5b91f5; box-shadow: 0 0 0 3px #2563eb22; }
-      button { margin-top: 20px; width: 100%; padding: 12px; border: 0; border-radius: 9px; background: #3478ed; color: white; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-      button:disabled { opacity: .55; cursor: wait; }
-      #status { min-height: 38px; margin: 17px 0 0; padding: 10px 12px; border-radius: 9px; background: #111b29; color: #aab9cd; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-      .note { margin: 13px 0 0; color: #788ba4; font-size: 11px; line-height: 1.5; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 18px; }
+      main { width: min(590px, 100%); padding: 23px; border: 1px solid #26364a; border-radius: 17px; background: #131f2e; box-shadow: 0 22px 65px #0006; }
+      header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+      .mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: linear-gradient(145deg,#347df2,#2052b8); font-size: 23px; }
+      h1 { margin: 0; font-size: 19px; letter-spacing: -.3px; }
+      .sub { margin: 4px 0 0; color: #8fa2ba; font-size: 11px; }
+      .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 4px; background: #0d1724; border: 1px solid #26364a; border-radius: 11px; }
+      .tab { margin: 0; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: #9eafc5; font: inherit; font-size: 12px; cursor: pointer; }
+      .tab.active { color: #fff; background: #263d5b; }
+      .panel { padding-top: 15px; }
+      .hint { margin: 0 0 14px; color: #91a4bc; font-size: 11px; line-height: 1.65; }
+      label { display: block; margin: 14px 0 6px; color: #bdcadd; font-size: 11px; font-weight: 650; }
+      input { width: 100%; padding: 11px 12px; border: 1px solid #344961; border-radius: 9px; outline: none; background: #0d1724; color: #f5f8fc; font: inherit; font-size: 12px; direction: ltr; text-align: left; }
+      input:focus { border-color: #6098f5; box-shadow: 0 0 0 3px #2563eb22; }
+      button.primary { margin-top: 17px; width: 100%; padding: 11px; border: 0; border-radius: 9px; background: #3478ed; color: white; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+      button:disabled { opacity: .5; cursor: not-allowed; }
+      #status { min-height: 37px; margin: 14px 0 0; padding: 10px 11px; border: 1px solid #25364b; border-radius: 9px; background: #0d1724; color: #aabbd0; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+      .foot { margin: 12px 0 0; color: #7489a3; font-size: 10px; line-height: 1.6; }
+      [hidden] { display: none !important; }
     </style>
     <script src="./app.js" defer></script>
   </head>
@@ -30,16 +36,29 @@
         <div class="mark" aria-hidden="true">↓</div>
         <div>
           <h1>DownloadManager</h1>
-          <p class="sub">Fast, verified HTTP downloads</p>
+          <p class="sub">مدير تحميلات خفيف وسريع لنظام Windows</p>
         </div>
       </header>
-      <label for="url">Download URL</label>
-      <input id="url" type="url" placeholder="https://example.com/archive.zip" autocomplete="url" />
-      <label for="filename">Save as</label>
-      <input id="filename" type="text" placeholder="archive.zip" autocomplete="off" />
-      <button id="start" type="button">Start download</button>
-      <p id="status" role="status" aria-live="polite">Ready. Files are saved in your Windows Downloads folder.</p>
-      <p class="note">Parallel mode is used only when the server correctly supports HTTP byte ranges. Pause, resume, queue persistence and video extraction are still under development.</p>
+      <nav class="tabs" aria-label="نوع التنزيل">
+        <button class="tab active" id="file-tab" type="button" aria-selected="true">تنزيل ملف</button>
+        <button class="tab" id="video-tab" type="button" aria-selected="false">تحليل فيديو</button>
+      </nav>
+      <section class="panel" id="file-panel">
+        <p class="hint">أدخل رابط الملف واسم الحفظ. سيستخدم المحرك الاتصالات المتوازية عندما يدعمها الخادم.</p>
+        <label for="url">رابط التحميل</label>
+        <input id="url" type="url" placeholder="https://example.com/archive.zip" autocomplete="url" />
+        <label for="filename">اسم الملف</label>
+        <input id="filename" type="text" placeholder="archive.zip" autocomplete="off" />
+        <button class="primary" id="start" type="button">ابدأ التحميل</button>
+      </section>
+      <section class="panel" id="video-panel" hidden>
+        <p class="hint">ميزة تحليل الفيديو قيد التطوير. عند اكتمالها ستعرض الجودات والصيغ ومسارات الصوت والدبلجة والترجمات المتاحة، لتختار ما تريد تنزيله.</p>
+        <label for="video-url">رابط الفيديو</label>
+        <input id="video-url" type="url" placeholder="https://…" autocomplete="url" />
+        <button class="primary" id="analyze" type="button" disabled>تحليل الرابط — قيد التطوير</button>
+      </section>
+      <p id="status" role="status" aria-live="polite">جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.</p>
+      <p class="foot">يدعم التنزيل المتوازي عندما يسمح الخادم بذلك. الإيقاف والاستئناف واستعادة المهام وتحليل الفيديو ستضاف في المراحل التالية.</p>
     </main>
   </body>
 </html>
