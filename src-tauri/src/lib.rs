@@ -23,7 +23,9 @@ struct DownloadTask {
     path: Option<String>,
     destination_dir: String,
     error: Option<String>,
-}
+    #[serde(default)] kind: String,
+    #[serde(default)] format_id: Option<String>,
+    #[serde(default)] subtitle_lang: Option<String>,
 
 struct DownloadManagerState {
     tasks: Mutex<HashMap<String, DownloadTask>>,
@@ -233,6 +235,29 @@ async fn delete_download(
     Ok(())
 }
 
+
+#[tauri::command]
+async fn start_video_download(app: tauri::AppHandle, state: State<'_, Arc<DownloadManagerState>>, url: String, file_name: String, destination_dir: Option<String>, format_id: String, subtitle_lang: Option<String>) -> Result<String,String> {
+ let name=file_name.trim();
+ if name.is_empty() || name=="." || name==".." || name.chars().any(|c| c.is_control() || matches!(c,'/'|'\\'|':')) { return Err("Invalid file name.".into()); }
+ let parsed=reqwest::Url::parse(&url).map_err(|_| "Invalid video URL.")?;
+ if !matches!(parsed.scheme(),"http"|"https") { return Err("Only HTTP and HTTPS URLs are allowed.".into()); }
+ if format_id.is_empty() || format_id.len()>128 || !format_id.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid video format selection.".into()); }
+ let requested=destination_dir.filter(|s|!s.trim().is_empty()).map(PathBuf::from).unwrap_or_else(||PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Downloads"));
+ std::fs::create_dir_all(&requested).map_err(|e|format!("Could not prepare destination folder: {e}"))?;
+ let dir=std::fs::canonicalize(&requested).map_err(|e|format!("Could not resolve destination folder: {e}"))?;
+ if !dir.is_dir(){return Err("The selected destination is not a folder.".into());}
+ let key=dir.join(name).to_string_lossy().to_lowercase();
+ let id=format!("dl-{}",NEXT_TASK_ID.fetch_add(1,Ordering::Relaxed));
+ let task=DownloadTask{id:id.clone(),url:parsed.to_string(),file_name:name.to_owned(),status:"queued".into(),downloaded:0,total:0,path:None,destination_dir:dir.to_string_lossy().into_owned(),error:None,kind:"video".into(),format_id:Some(format_id),subtitle_lang};
+ {
+  let mut tasks=state.tasks.lock().map_err(|_|"Download task state is unavailable.")?;
+  if tasks.values().any(|t| (t.status=="queued"||t.status=="downloading"||t.status=="paused") && PathBuf::from(&t.destination_dir).join(&t.file_name).to_string_lossy().to_lowercase()==key) { return Err("A download is already active for this destination.".into()); }
+  tasks.insert(id.clone(),task.clone()); state.persist_locked(&tasks);
+ }
+ let _=app.emit("download-task-updated",&task); launch_download(app,Arc::clone(&state),task); Ok(id)
+}
+
 #[tauri::command]
 fn default_download_dir() -> Result<String, String> {
     let profile = std::env::var_os("USERPROFILE").ok_or_else(|| "Could not locate the current Windows user profile.".to_string())?;
@@ -279,6 +304,18 @@ fn launch_download(app: tauri::AppHandle, state: Arc<DownloadManagerState>, task
             let downloads = PathBuf::from(&current.destination_dir);
             if !downloads.is_dir() { return Err("The selected destination folder is no longer available.".into()); }
             let destination = downloads.join(&current.file_name);
+            if current.kind == "video" {
+                let progress_state = Arc::clone(&task_state);
+                let progress_app = app.clone();
+                let progress_id = task_id.clone();
+                let format_id = current.format_id.as_deref().ok_or_else(|| "Video format was not selected.".to_string())?;
+                engine::video::download(&current.url, format_id, current.subtitle_lang.as_deref(), &destination, app.path().resource_dir().ok(), move |downloaded, total| {
+                    if let Some(snapshot) = progress_state.update_progress(&progress_id, downloaded, total) {
+                        let _ = progress_app.emit("download-progress", &snapshot);
+                    }
+                }).await?;
+                return Ok::<String, String>(destination.to_string_lossy().into_owned());
+            }
             let client = reqwest::Client::builder()
                 .user_agent(concat!("DownloadManager/", env!("CARGO_PKG_VERSION")))
                 .redirect(reqwest::redirect::Policy::limited(10))
@@ -413,7 +450,7 @@ async fn start_range_download(
     let id = format!("dl-{}", NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed));
     let task = DownloadTask {
         id: id.clone(), url: parsed.to_string(), file_name: name.to_owned(),
-        status: "queued".into(), downloaded: 0, total: 0, path: None, destination_dir: destination_dir_text, error: None,
+        status: "queued".into(), downloaded: 0, total: 0, path: None, destination_dir: destination_dir_text, error: None, kind: "file".into(), format_id: None, subtitle_lang: None,
     };
     {
         // Check and insert under one lock so two simultaneous requests cannot
@@ -468,7 +505,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            app_version, inspect_download_url, inspect_video_url, read_clipboard_text, list_downloads, default_download_dir, start_range_download, delete_download, pause_download, resume_download, cancel_download
+            app_version, inspect_download_url, inspect_video_url, read_clipboard_text, list_downloads, default_download_dir, start_range_download, start_video_download, delete_download, pause_download, resume_download, cancel_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running DownloadManager");
@@ -501,6 +538,7 @@ mod persistence_tests {
             path: None,
             destination_dir: "C:\\\\Downloads".into(),
             error: (status == "downloading").then(|| "interrupted".into()),
+            kind: "file".into(), format_id: None, subtitle_lang: None,
         }
     }
 

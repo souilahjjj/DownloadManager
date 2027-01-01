@@ -83,3 +83,30 @@ pub async fn inspect(url: &str, resource_dir: Option<PathBuf>) -> Result<VideoIn
     };
     Ok(VideoInfo { title, duration, formats, subtitles: languages("subtitles"), automatic_captions: languages("automatic_captions") })
 }
+
+pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, destination: &std::path::Path, resource_dir: Option<PathBuf>, mut progress: impl FnMut(u64,u64)) -> Result<(),String> {
+ let parsed=reqwest::Url::parse(url).map_err(|_| "Invalid video URL.")?;
+ if !matches!(parsed.scheme(),"http"|"https") { return Err("Only HTTP and HTTPS video URLs are allowed.".into()); }
+ if format_id.is_empty() || format_id.len()>128 || !format_id.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid video format selection.".into()); }
+ let mut command=Command::new(ytdlp_path(resource_dir));
+ command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+ if let Some(language)=subtitle_lang.filter(|s| !s.is_empty()) {
+  if language.len()>32 || !language.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid subtitle language selection.".into()); }
+  command.arg("--write-subs").arg("--write-auto-subs").arg("--sub-langs").arg(language).arg("--sub-format").arg("best");
+ }
+ let mut child=command.spawn().map_err(|e|format!("Could not start yt-dlp: {e}"))?;
+ let stdout=child.stdout.take().ok_or_else(||"Could not read media engine progress.".to_string())?;
+ use tokio::io::{AsyncBufReadExt,BufReader};
+ let mut lines=BufReader::new(stdout).lines();
+ while let Some(line)=lines.next_line().await.map_err(|e|format!("Could not read media engine output: {e}"))? {
+  if let Some(values)=line.strip_prefix("DM_PROGRESS:") {
+   let mut p=values.split('|');
+   let d=p.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
+   let t=p.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
+   progress(d,t);
+  }
+ }
+ let status=child.wait().await.map_err(|e|format!("Could not wait for media engine: {e}"))?;
+ if !status.success() { return Err(format!("Video download failed (yt-dlp exit code: {}). The selected format may no longer be available.",status.code().map(|x|x.to_string()).unwrap_or_else(||"unknown".into()))); }
+ Ok(())
+}
