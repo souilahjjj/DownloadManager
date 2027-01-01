@@ -86,7 +86,7 @@ pub async fn download_ranges(
         return Err(RangeDownloadError::SegmentMismatch);
     }
 
-    let count = ((total + TARGET_SEGMENT_SIZE - 1) / TARGET_SEGMENT_SIZE)
+    let count = total.div_ceil(TARGET_SEGMENT_SIZE)
         .clamp(1, MAX_SEGMENTS as u64) as usize;
     let base = temp_base(destination);
     let completed = std::sync::Arc::new(AtomicU64::new(0));
@@ -98,7 +98,7 @@ pub async fn download_ranges(
         ranges.push((index, start, end));
     }
 
-    let workers = stream::iter(ranges.into_iter().map(|(index, start, end)| {
+    let workers_result = stream::iter(ranges.into_iter().map(|(index, start, end)| {
         let client = client.clone();
         let url = parsed.clone();
         let part_path = PathBuf::from(format!("{}.part-{index}", base.display()));
@@ -143,9 +143,18 @@ pub async fn download_ranges(
     }))
     .buffer_unordered(count.min(16))
     .try_collect::<Vec<_>>()
-    .await?;
+    .await;
 
-    let mut workers = workers;
+    let mut workers = match workers_result {
+        Ok(workers) => workers,
+        Err(error) => {
+            for index in 0..count {
+                let part_path = PathBuf::from(format!("{}.part-{index}", base.display()));
+                let _ = tokio::fs::remove_file(part_path).await;
+            }
+            return Err(error);
+        }
+    };
     workers.sort_by_key(|(index, _)| *index);
     let merged_path = PathBuf::from(format!("{}.merged", base.display()));
     let merge_result = async {

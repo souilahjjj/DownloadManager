@@ -155,7 +155,6 @@ startButton.addEventListener("click", async () => {
   setStatus("checking");
   const progressBar = document.getElementById("progress-bar");
   const progressText = document.getElementById("progress-text");
-  const speedText = document.getElementById("speed-value");
   const downloadedText = document.getElementById("downloaded-value");
   progressBar.style.width = "0%";
   progressText.textContent = "0%";
@@ -194,6 +193,7 @@ window.__TAURI__.event.listen("download-progress", event => {
   }
   const percent = data.total > 0 ? Math.min(100, data.downloaded / data.total * 100) : 0;
   document.getElementById("progress-bar").style.width = `${percent}%`;
+  document.querySelector(".track").setAttribute("aria-valuenow", String(Math.round(percent)));
   document.getElementById("progress-text").textContent = data.total > 0 ? `${percent.toFixed(1)}%` : "—";
   document.getElementById("speed-value").textContent = `${formatBytes(currentSpeed)}/s`;
   document.getElementById("downloaded-value").textContent = data.total > 0 ? `${formatBytes(data.downloaded)} / ${formatBytes(data.total)}` : formatBytes(data.downloaded);
