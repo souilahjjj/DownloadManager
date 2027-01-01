@@ -12,35 +12,39 @@ const messages = {
   ar: {
     subtitle: "مدير تحميلات خفيف وسريع لنظام Windows",
     fileTab: "تنزيل ملف", videoTab: "تحليل فيديو",
-    fileHint: "أدخل رابط الملف واسم الحفظ. سيستخدم المحرك الاتصالات المتوازية عندما يدعمها الخادم.",
+    fileHint: "انسخ أي رابط تحميل وسيظهر هنا تلقائياً. لن يبدأ التنزيل إلا بعد ضغطك على زر البدء.",
     urlLabel: "رابط التحميل", filenameLabel: "اسم الملف", start: "ابدأ التحميل",
     videoHint: "ميزة تحليل الفيديو قيد التطوير. عند اكتمالها ستعرض الجودات والصيغ ومسارات الصوت والدبلجة والترجمات المتاحة، لتختار ما تريد تنزيله.",
     videoUrlLabel: "رابط الفيديو", analyze: "تحليل الرابط — قيد التطوير",
     ready: "جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.",
     videoUnavailable: "تحليل الفيديو غير متاح في هذه النسخة بعد.",
-    fileReady: "جاهز. أدخل رابط الملف لبدء التنزيل.",
-    missing: "أدخل رابط التحميل واسم الملف.", invalid: "الرابط غير صالح.",
-    protocol: "يسمح فقط بروابط HTTP وHTTPS.",
+    fileReady: "جاهز. انسخ رابط HTTP أو HTTPS وسألتقطه تلقائياً.",
+    captured: "تم التقاط الرابط المنسوخ. راجع الاسم ثم اضغط ابدأ التحميل.",
+    missing: "أدخل رابط التحميل واسم الملف.",
+    invalid: "الرابط غير صالح.", protocol: "يسمح فقط بروابط HTTP وHTTPS.",
     checking: "جارٍ فحص دعم الاتصالات المتوازية وبدء التنزيل…",
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
-    failed: "فشل التنزيل: ", foot: "يدعم التنزيل المتوازي عندما يسمح الخادم بذلك. الإيقاف والاستئناف واستعادة المهام وتحليل الفيديو ستضاف في المراحل التالية.",
+    failed: "فشل التنزيل: ",
+    foot: "يراقب البرنامج الحافظة أثناء تشغيله لالتقاط روابط HTTP وHTTPS فقط. لا يبدأ أي تنزيل تلقائياً. يدعم التنزيل المتوازي عندما يسمح الخادم بذلك.",
     switch: "English", langName: "ar"
   },
   en: {
     subtitle: "A lightweight, fast download manager for Windows",
     fileTab: "File download", videoTab: "Video analysis",
-    fileHint: "Enter a file URL and a name. Parallel connections are used when supported by the server.",
+    fileHint: "Copy any download link and it will appear here automatically. Nothing downloads until you press Start.",
     urlLabel: "Download URL", filenameLabel: "File name", start: "Start download",
     videoHint: "Video analysis is under development. When ready, it will show available qualities, formats, audio and dubbed tracks, and subtitles so you can choose what to download.",
     videoUrlLabel: "Video URL", analyze: "Analyze link — coming soon",
     ready: "Ready. Files are saved in your Windows Downloads folder.",
     videoUnavailable: "Video analysis is not available in this version yet.",
-    fileReady: "Ready. Enter a file URL to start downloading.",
-    missing: "Enter both a download URL and a file name.", invalid: "The URL is invalid.",
-    protocol: "Only HTTP and HTTPS URLs are allowed.",
+    fileReady: "Ready. Copy an HTTP or HTTPS link and it will be picked up automatically.",
+    captured: "Copied link detected. Check the filename, then press Start download.",
+    missing: "Enter both a download URL and a file name.",
+    invalid: "The URL is invalid.", protocol: "Only HTTP and HTTPS URLs are allowed.",
     checking: "Checking parallel range support and starting download…",
     downloading: "Downloading…", complete: "Download complete: ",
-    failed: "Download failed: ", foot: "Parallel downloads are used when supported by the server. Pause, resume, task recovery and video analysis are planned for upcoming stages.",
+    failed: "Download failed: ",
+    foot: "While the app is open, it watches the clipboard for HTTP and HTTPS links only. Downloads never start automatically. Parallel transfers are used when supported by the server.",
     switch: "العربية", langName: "en"
   }
 };
@@ -48,6 +52,7 @@ const messages = {
 let language = "ar";
 let currentMode = "file";
 let busy = false;
+let lastClipboardUrl = "";
 
 function t(key) { return messages[language][key]; }
 
@@ -90,6 +95,36 @@ function selectMode(mode) {
   setStatus(video ? "videoUnavailable" : "fileReady");
 }
 
+function filenameFromUrl(parsed) {
+  const segment = parsed.pathname.split("/").filter(Boolean).pop();
+  if (!segment) return "download";
+  try {
+    const decoded = decodeURIComponent(segment);
+    return decoded.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 180) || "download";
+  } catch {
+    return "download";
+  }
+}
+
+async function checkClipboard() {
+  if (busy) return;
+  try {
+    const text = await window.__TAURI__.core.invoke("read_clipboard_text");
+    if (typeof text !== "string") return;
+    const candidate = text.trim();
+    if (!candidate || candidate === lastClipboardUrl) return;
+    let parsed;
+    try { parsed = new URL(candidate); } catch { return; }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+    lastClipboardUrl = candidate;
+    urlInput.value = candidate;
+    if (!nameInput.value.trim()) nameInput.value = filenameFromUrl(parsed);
+    if (currentMode === "file") setStatus("captured");
+  } catch {
+    // Clipboard may be temporarily unavailable or locked by another application.
+  }
+}
+
 languageToggle.addEventListener("click", () => applyLanguage(language === "ar" ? "en" : "ar"));
 fileTab.addEventListener("click", () => selectMode("file"));
 videoTab.addEventListener("click", () => selectMode("video"));
@@ -125,3 +160,5 @@ startButton.addEventListener("click", async () => {
 let savedLanguage = "ar";
 try { savedLanguage = localStorage.getItem("download-manager-language") || "ar"; } catch { /* Storage may be unavailable. */ }
 applyLanguage(savedLanguage);
+checkClipboard();
+setInterval(checkClipboard, 1200);
