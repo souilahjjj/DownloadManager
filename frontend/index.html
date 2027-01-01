@@ -11,9 +11,11 @@
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 18px; }
       main { width: min(590px, 100%); padding: 23px; border: 1px solid #26364a; border-radius: 17px; background: #131f2e; box-shadow: 0 22px 65px #0006; }
       header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-      .mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: linear-gradient(145deg,#347df2,#2052b8); font-size: 23px; }
+      .mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: linear-gradient(145deg,#347df2,#2052b8); font-size: 23px; flex: 0 0 auto; }
+      .heading { flex: 1; min-width: 0; }
       h1 { margin: 0; font-size: 19px; letter-spacing: -.3px; }
       .sub { margin: 4px 0 0; color: #8fa2ba; font-size: 11px; }
+      .language { padding: 7px 10px; border: 1px solid #344961; border-radius: 8px; background: #0d1724; color: #dce8f8; font: inherit; font-size: 11px; cursor: pointer; }
       .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 4px; background: #0d1724; border: 1px solid #26364a; border-radius: 11px; }
       .tab { margin: 0; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: #9eafc5; font: inherit; font-size: 12px; cursor: pointer; }
       .tab.active { color: #fff; background: #263d5b; }
@@ -34,31 +36,32 @@
     <main>
       <header>
         <div class="mark" aria-hidden="true">↓</div>
-        <div>
+        <div class="heading">
           <h1>DownloadManager</h1>
-          <p class="sub">مدير تحميلات خفيف وسريع لنظام Windows</p>
+          <p class="sub" id="subtitle">مدير تحميلات خفيف وسريع لنظام Windows</p>
         </div>
+        <button class="language" id="language-toggle" type="button" aria-label="Switch language">English</button>
       </header>
-      <nav class="tabs" aria-label="نوع التنزيل">
+      <nav class="tabs" aria-label="Download mode">
         <button class="tab active" id="file-tab" type="button" aria-selected="true">تنزيل ملف</button>
         <button class="tab" id="video-tab" type="button" aria-selected="false">تحليل فيديو</button>
       </nav>
       <section class="panel" id="file-panel">
-        <p class="hint">أدخل رابط الملف واسم الحفظ. سيستخدم المحرك الاتصالات المتوازية عندما يدعمها الخادم.</p>
-        <label for="url">رابط التحميل</label>
+        <p class="hint" id="file-hint">أدخل رابط الملف واسم الحفظ. سيستخدم المحرك الاتصالات المتوازية عندما يدعمها الخادم.</p>
+        <label id="url-label" for="url">رابط التحميل</label>
         <input id="url" type="url" placeholder="https://example.com/archive.zip" autocomplete="url" />
-        <label for="filename">اسم الملف</label>
+        <label id="filename-label" for="filename">اسم الملف</label>
         <input id="filename" type="text" placeholder="archive.zip" autocomplete="off" />
         <button class="primary" id="start" type="button">ابدأ التحميل</button>
       </section>
       <section class="panel" id="video-panel" hidden>
-        <p class="hint">ميزة تحليل الفيديو قيد التطوير. عند اكتمالها ستعرض الجودات والصيغ ومسارات الصوت والدبلجة والترجمات المتاحة، لتختار ما تريد تنزيله.</p>
-        <label for="video-url">رابط الفيديو</label>
+        <p class="hint" id="video-hint">ميزة تحليل الفيديو قيد التطوير. عند اكتمالها ستعرض الجودات والصيغ ومسارات الصوت والدبلجة والترجمات المتاحة، لتختار ما تريد تنزيله.</p>
+        <label id="video-url-label" for="video-url">رابط الفيديو</label>
         <input id="video-url" type="url" placeholder="https://…" autocomplete="url" />
         <button class="primary" id="analyze" type="button" disabled>تحليل الرابط — قيد التطوير</button>
       </section>
       <p id="status" role="status" aria-live="polite">جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.</p>
-      <p class="foot">يدعم التنزيل المتوازي عندما يسمح الخادم بذلك. الإيقاف والاستئناف واستعادة المهام وتحليل الفيديو ستضاف في المراحل التالية.</p>
+      <p class="foot" id="footnote">يدعم التنزيل المتوازي عندما يسمح الخادم بذلك. الإيقاف والاستئناف واستعادة المهام وتحليل الفيديو ستضاف في المراحل التالية.</p>
     </main>
   </body>
 </html>
