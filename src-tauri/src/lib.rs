@@ -243,11 +243,7 @@ async fn start_video_download(app: tauri::AppHandle, state: State<'_, Arc<Downlo
  if name.is_empty() || name=="." || name==".." || name.chars().any(|c| c.is_control() || matches!(c,'/'|'\\'|':')) { return Err("Invalid file name.".into()); }
  let parsed=reqwest::Url::parse(&url).map_err(|_| "Invalid video URL.")?;
  if !matches!(parsed.scheme(),"http"|"https") { return Err("Only HTTP and HTTPS URLs are allowed.".into()); }
- let merge_audio = format_id.ends_with("+bestaudio/best");
- let base_format = format_id.strip_suffix("+bestaudio/best").unwrap_or(format_id);
- if base_format.is_empty() || base_format.len()>100 || !base_format.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95 || b==46) {
-  return Err("Invalid video format selection.".into());
- }
+ let _merge_audio = engine::video::validate_format_selection(&format_id)?;
  let requested=destination_dir.filter(|s|!s.trim().is_empty()).map(PathBuf::from).unwrap_or_else(||PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Downloads"));
  std::fs::create_dir_all(&requested).map_err(|e|format!("Could not prepare destination folder: {e}"))?;
  let dir=std::fs::canonicalize(&requested).map_err(|e|format!("Could not resolve destination folder: {e}"))?;

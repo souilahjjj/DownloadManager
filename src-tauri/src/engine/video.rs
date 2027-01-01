@@ -25,6 +25,42 @@ pub struct VideoInfo {
     pub automatic_captions: Vec<String>,
 }
 
+pub fn validate_format_selection(format_id: &str) -> Result<bool, String> {
+    let merge_audio = format_id.ends_with("+bestaudio/best");
+    let base_format = format_id.strip_suffix("+bestaudio/best").unwrap_or(format_id);
+    if base_format.is_empty()
+        || base_format.len() > 100
+        || !base_format.bytes().all(|b| b.is_ascii_alphanumeric() || b == 45 || b == 95 || b == 46)
+    {
+        return Err("Invalid video format selection.".into());
+    }
+    Ok(merge_audio)
+}
+
+#[cfg(test)]
+mod format_selection_tests {
+    use super::validate_format_selection;
+
+    #[test]
+    fn accepts_plain_ytdlp_format_ids() {
+        assert_eq!(validate_format_selection("137").unwrap(), false);
+        assert_eq!(validate_format_selection("dash-720.1").unwrap(), false);
+    }
+
+    #[test]
+    fn accepts_only_the_app_generated_audio_merge_selector() {
+        assert_eq!(validate_format_selection("137+bestaudio/best").unwrap(), true);
+    }
+
+    #[test]
+    fn rejects_arbitrary_format_expressions() {
+        assert!(validate_format_selection("").is_err());
+        assert!(validate_format_selection("137;echo-bad").is_err());
+        assert!(validate_format_selection("137+bestaudio").is_err());
+        assert!(validate_format_selection("137/ best").is_err());
+    }
+}
+
 fn ytdlp_path(resource_dir: Option<PathBuf>) -> PathBuf {
     if let Some(dir) = resource_dir {
         let candidate = dir.join("yt-dlp.exe");
@@ -91,11 +127,7 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
  if destination.exists() {
   return Err("A file with this name already exists. Choose another name or remove the existing file first.".into());
  }
- let merge_audio = format_id.ends_with("+bestaudio/best");
- let base_format = format_id.strip_suffix("+bestaudio/best").unwrap_or(format_id);
- if base_format.is_empty() || base_format.len()>100 || !base_format.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95 || b==46) {
-  return Err("Invalid video format selection.".into());
- }
+ let merge_audio = validate_format_selection(format_id)?;
  let ffmpeg_path = resource_dir.as_ref().map(|dir| dir.join("ffmpeg.exe"));
  let mut command=Command::new(ytdlp_path(resource_dir));
  if merge_audio {
