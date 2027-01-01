@@ -5,6 +5,7 @@
   "identifier": "com.downloadmanager.desktop",
   "build": { "frontendDist": "../frontend" },
   "app": {
+    "withGlobalTauri": true,
     "windows": [{
       "title": "DownloadManager",
       "width": 900,
