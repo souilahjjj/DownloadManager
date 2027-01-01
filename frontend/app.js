@@ -172,7 +172,7 @@ document.getElementById("analyze").addEventListener("click", async () => {
     document.getElementById("video-title").textContent = info.title;
     const select = document.getElementById("video-format");
     select.replaceChildren();
-    for (const format of info.formats) {
+    for (const format of info.formats.filter(item => item.hasAudio)) {
       const option = document.createElement("option");
       option.value = format.formatId;
       option.textContent = `${format.resolution} · ${format.ext} · ${format.hasVideo ? "video" : "audio"}${format.hasAudio ? " + audio" : ""} ${format.note}`;
@@ -210,7 +210,9 @@ document.getElementById("download-video").addEventListener("click", async () => 
   button.disabled = true;
   try {
     const title = document.getElementById("video-title").textContent || "video";
-    const fileName = title.replaceAll("/", "_").replaceAll("\\", "_").replaceAll(":", "_") + ".mp4";
+    const safeTitle = title.split("").map(c => ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"].includes(c) ? "_" : c).join("").slice(0, 140) || "video";
+    const ext = (select.selectedOptions[0]?.textContent.split("·")[1] || "mp4").trim();
+    const fileName = safeTitle + "." + ext;
     const taskId = await window.__TAURI__.core.invoke("start_video_download", {
       url: rawUrl,
       fileName,
