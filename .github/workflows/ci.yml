@@ -17,7 +17,19 @@ jobs:
         uses: actions/checkout@v4
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
+      # Tauri validates bundled resources during cargo check, so provision the
+      # same media binary used by the installer workflow before compiling.
+      - name: Download yt-dlp media engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "src-tauri/binaries/yt-dlp.exe"
+          if (!(Test-Path "src-tauri/binaries/yt-dlp.exe") -or (Get-Item "src-tauri/binaries/yt-dlp.exe").Length -lt 1000000) {
+            throw "yt-dlp.exe download is missing or unexpectedly small."
+          }
       - name: Check workspace
+        working-directory: src-tauri
         run: cargo check --workspace
       - name: Run focused unit tests
+        working-directory: src-tauri
         run: cargo test --workspace
