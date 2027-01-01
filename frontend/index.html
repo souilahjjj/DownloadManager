@@ -32,6 +32,13 @@
       .track { height: 7px; margin: 9px 0; overflow: hidden; border-radius: 8px; background: #26364a; }
       #progress-bar { width: 0%; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#3478ed,#56b4ff); transition: width .18s linear; }
       .progress-meta { color: #8297b1; }
+      .tasks { margin-top: 13px; }
+      .tasks h2 { margin: 0 0 8px; color: #aabbd0; font-size: 11px; }
+      #task-list { display: grid; gap: 7px; }
+      .task-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 10px; padding: 9px 10px; border: 1px solid #25364b; border-radius: 8px; background: #0d1724; font-size: 10px; }
+      .task-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .task-card span { color: #8fb5f5; }
+      .task-card small { grid-column: 1 / -1; color: #8297b1; overflow-wrap: anywhere; }
       .foot { margin: 12px 0 0; color: #7489a3; font-size: 10px; line-height: 1.6; }
       [hidden] { display: none !important; }
     </style>
@@ -71,6 +78,7 @@
         <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-bar"></div></div>
         <div class="progress-meta"><span><span id="speed-label">السرعة</span>: <strong id="speed-value">0 B/s</strong></span><span><span id="downloaded-label">تم تنزيل</span>: <strong id="downloaded-value">0 B</strong></span></div>
       </section>
+      <section class="tasks"><h2 id="tasks-heading">التنزيلات</h2><div id="task-list" aria-live="polite"></div></section>
       <p class="foot" id="footnote">يدعم التنزيل المتوازي عندما يسمح الخادم بذلك. الإيقاف والاستئناف واستعادة المهام وتحليل الفيديو ستضاف في المراحل التالية.</p>
     </main>
   </body>

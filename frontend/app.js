@@ -27,7 +27,7 @@ const messages = {
     failed: "فشل التنزيل: ",
     foot: "يراقب البرنامج الحافظة أثناء تشغيله لالتقاط روابط HTTP وHTTPS فقط. لا يبدأ أي تنزيل تلقائياً. يدعم التنزيل المتوازي عندما يسمح الخادم بذلك.",
     progress: "التقدم", speed: "السرعة", downloaded: "تم تنزيل",
-    switch: "English", langName: "ar"
+    switch: "English", tasks: "التنزيلات", langName: "ar"
   },
   en: {
     subtitle: "A lightweight, fast download manager for Windows",
@@ -47,7 +47,7 @@ const messages = {
     failed: "Download failed: ",
     foot: "While the app is open, it watches the clipboard for HTTP and HTTPS links only. Downloads never start automatically. Parallel transfers are used when supported by the server.",
     progress: "Progress", speed: "Speed", downloaded: "Downloaded",
-    switch: "العربية", langName: "en"
+    switch: "العربية", tasks: "Downloads", langName: "en"
   }
 };
 
@@ -71,6 +71,7 @@ function applyLanguage(nextLanguage) {
   document.documentElement.lang = language;
   document.documentElement.dir = en ? "ltr" : "rtl";
   document.getElementById("subtitle").textContent = t("subtitle");
+  document.getElementById("tasks-heading").textContent = t("tasks");
   fileTab.textContent = t("fileTab");
   videoTab.textContent = t("videoTab");
   fileTab.parentElement.setAttribute("aria-label", en ? "Download mode" : "نوع التنزيل");
