@@ -231,13 +231,32 @@ pub async fn download_ranges(
         output.flush().await?; output.sync_all().await?; drop(output);
         if tokio::fs::metadata(&merged_path).await?.len() != total { return Err(RangeDownloadError::LengthMismatch); }
         if tokio::fs::try_exists(destination).await? {
-            return Err(RangeDownloadError::Io(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "destination already exists")));
+            let backup = work_dir.join("destination.previous");
+            if tokio::fs::try_exists(&backup).await? {
+                return Err(RangeDownloadError::Io(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    "an interrupted destination replacement needs recovery",
+                )));
+            }
+            tokio::fs::rename(destination, &backup).await?;
+            if let Err(error) = tokio::fs::rename(&merged_path, destination).await {
+                if let Err(restore_error) = tokio::fs::rename(&backup, destination).await {
+                    return Err(RangeDownloadError::Io(std::io::Error::new(
+                        restore_error.kind(),
+                        format!("promotion failed ({error}) and restore failed ({restore_error})"),
+                    )));
+                }
+                return Err(RangeDownloadError::Io(error));
+            }
+            tokio::fs::remove_file(backup).await?;
+        } else {
+            tokio::fs::rename(&merged_path, destination).await?;
         }
-        tokio::fs::rename(&merged_path, destination).await?;
         Ok::<(), RangeDownloadError>(())
     }.await;
     if merge_result.is_ok() { tokio::fs::remove_dir_all(&work_dir).await?; }
     merge_result
+}
 
 #[cfg(test)]
 mod tests {
