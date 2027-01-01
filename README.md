@@ -14,11 +14,12 @@ Implemented and covered by automated tests:
 - Durable manifests for verified range segments, allowing safe resume when the remote file validator still matches.
 - User-selected destination folders and Windows Downloads as the default.
 - Clipboard link detection (HTTP/HTTPS only); copying a link never starts a download automatically.
+- Direct-link inspection using HTTP headers, final redirect URL, content type, size, and range support. It detects ordinary webpage responses but does not extract media formats from them.
 - Download history, safe temporary-file cleanup, and separate actions to remove a record or a completed file.
 - Arabic and English interface.
 
 Not yet implemented:
-- Video/site URL analysis and media-format selection. The “Video analysis” tab is currently a placeholder and is intentionally disabled; it does not yet extract formats, audio tracks, or subtitles.
+- Website video extraction and media-format selection. The link-inspection panel only recognizes direct downloadable files; it does not yet extract formats, audio tracks, or subtitles from website pages.
 - Site adapters for pages that are not direct downloadable file URLs.
 - Automatic retries, configurable bandwidth limits, and advanced scheduling.
 - Signed Windows installers and a public release.
@@ -27,7 +28,7 @@ Not yet implemented:
 
 The ordinary file downloader accepts direct HTTP(S) URLs and does not restrict file extensions. Parallel mode is used only when the server returns valid byte-range responses and exposes a stable ETag or Last-Modified validator. Otherwise the app falls back to a single HTTP stream. The fallback restarts from the beginning after interruption; verified range segments can be resumed when the server representation remains unchanged.
 
-A webpage URL is not necessarily a direct file URL. Sites that require JavaScript, login, cookies, or media extraction need a separate site-adapter layer. DRM, private content, and server-side access restrictions are not bypassed.
+A webpage URL is not necessarily a direct file URL. The built-in inspector can identify common HTML page responses, but sites that require JavaScript, login, cookies, or media extraction need a separate site-adapter layer. DRM, private content, and server-side access restrictions are not bypassed.
 
 ## Windows installer and security warning
 
