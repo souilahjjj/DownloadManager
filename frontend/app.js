@@ -215,7 +215,11 @@ function renderTasks(tasks) {
     status.textContent = labels[task.status] || task.status;
     const detail = document.createElement("small");
     const percent = task.total > 0 ? ` · ${(task.downloaded / task.total * 100).toFixed(1)}%` : "";
-    detail.textContent = (task.path || task.error || task.url) + percent;
+    const destination = task.destinationDir
+      ? `${language === "ar" ? "مجلد الحفظ" : "Destination"}: ${task.destinationDir}`
+      : "";
+    const result = task.path || task.error || task.url;
+    detail.textContent = [destination, result].filter(Boolean).join(" · ") + percent;
     card.append(name, status, detail);
     list.append(card);
   }
@@ -230,7 +234,13 @@ async function refreshTasks() {
 
 window.__TAURI__.event.listen("download-task-updated", event => {
   const task = event.payload;
-  if (task && typeof task === "object") refreshTasks();
+  if (!task || typeof task !== "object") return;
+  refreshTasks();
+  if (task.status === "completed") {
+    setStatus("complete", task.path ? ` ${task.path}` : "");
+  } else if (task.status === "failed") {
+    setStatus("failed", task.error ? ` ${task.error}` : "");
+  }
 });
 
 window.__TAURI__.event.listen("download-progress", event => {
