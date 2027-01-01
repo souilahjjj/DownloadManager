@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#062b75"/><stop offset=".48" stop-color="#0643ad"/><stop offset="1" stop-color="#061b4d"/></linearGradient>
+ <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00f0ff"/><stop offset=".48" stop-color="#087bff"/><stop offset="1" stop-color="#43ffc2"/></linearGradient>
+ <linearGradient id="arrow" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#00f7f0"/><stop offset=".52" stop-color="#08baff"/><stop offset="1" stop-color="#0870ef"/></linearGradient>
+ <linearGradient id="tray" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b9f5ff"/><stop offset=".22" stop-color="#4f9ce9"/><stop offset="1" stop-color="#10468f"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter>
+ <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect x="72" y="72" width="880" height="880" rx="190" fill="#001239" opacity=".6" filter="url(#shadow)"/>
+<rect x="72" y="72" width="880" height="880" rx="190" fill="url(#tile)" stroke="url(#rim)" stroke-width="15"/>
+<rect x="92" y="92" width="840" height="840" rx="172" fill="none" stroke="#43dfff" stroke-opacity=".35" stroke-width="5"/>
+<circle cx="512" cy="485" r="330" fill="none" stroke="#001747" stroke-width="64"/>
+<circle cx="512" cy="485" r="330" fill="none" stroke="url(#rim)" stroke-width="54" stroke-linecap="round" stroke-dasharray="1790 285" transform="rotate(-130 512 485)" filter="url(#glow)"/>
+<path d="M398 270 Q398 245 423 245 H601 Q626 245 626 270 V487 H735 Q770 487 748 515 L539 733 Q512 760 485 733 L276 515 Q254 487 289 487 H398 Z" fill="url(#arrow)" stroke="#a9ffff" stroke-width="13" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M270 680 L340 634 Q365 617 389 638 L420 664 H604 L635 638 Q659 617 684 634 L754 680 Q789 704 771 744 L742 804 Q728 835 691 835 H333 Q296 835 282 804 L253 744 Q235 704 270 680 Z" fill="url(#tray)" stroke="#a9eaff" stroke-width="14"/>
+<path d="M322 755 H702" stroke="#8efaff" stroke-width="13" stroke-linecap="round" opacity=".8"/>
+</svg>
