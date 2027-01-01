@@ -46,6 +46,10 @@ fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {
     (start <= end && end < total).then_some((start, end, total))
 }
 
+fn is_probe_range(start: u64, end: u64) -> bool {
+    start == 0 && end == 0
+}
+
 fn temp_base(destination: &Path) -> PathBuf {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let mut name = destination.as_os_str().to_os_string();
@@ -81,7 +85,7 @@ pub async fn download_ranges(
         .and_then(parse_content_range)
         .ok_or(RangeDownloadError::InvalidContentRange)?;
     let (probe_start, probe_end, total) = content_range;
-    if probe_start != 0 || probe_end != 0 {
+    if !is_probe_range(probe_start, probe_end) {
         return Err(RangeDownloadError::InvalidContentRange);
     }
     let probe_body = probe.bytes().await?;
@@ -209,9 +213,8 @@ mod tests {
 
     #[test]
     fn probe_must_describe_exactly_the_first_byte() {
-        let is_probe = |range: (u64, u64, u64)| range.0 == 0 && range.1 == 0;
-        assert!(is_probe((0, 0, 1000)));
-        assert!(!is_probe((1, 1, 1000)));
-        assert!(!is_probe((0, 1, 1000)));
+        assert!(super::is_probe_range(0, 0));
+        assert!(!super::is_probe_range(1, 1));
+        assert!(!super::is_probe_range(0, 1));
     }
 }
