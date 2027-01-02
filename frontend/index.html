@@ -59,7 +59,7 @@
       </header>
       <nav class="tabs" aria-label="Download mode">
         <button class="tab active" id="file-tab" type="button" aria-selected="true">تنزيل ملف</button>
-        <button class="tab" id="video-tab" type="button" aria-selected="false">تحليل فيديو</button>
+        <button class="tab" id="video-tab" type="button" aria-selected="false">فحص رابط</button>
       </nav>
       <section class="panel" id="file-panel">
         <p class="hint" id="file-hint">أدخل رابط الملف واسم الحفظ. سيستخدم المحرك الاتصالات المتوازية عندما يدعمها الخادم.</p>
@@ -71,19 +71,30 @@
         <button class="primary" id="start" type="button">ابدأ التحميل</button>
       </section>
       <section class="panel" id="video-panel" hidden>
-        <p class="hint" id="video-hint">ميزة تحليل الفيديو قيد التطوير. عند اكتمالها ستعرض الجودات والصيغ ومسارات الصوت والدبلجة والترجمات المتاحة، لتختار ما تريد تنزيله.</p>
-        <label id="video-url-label" for="video-url">رابط الفيديو</label>
+        <p class="hint" id="video-hint">افحص رابط HTTP أو HTTPS لمعرفة هل يشير إلى ملف مباشر وحجمه ونوعه. روابط صفحات الفيديو التي تحتاج استخراجاً خاصاً غير مدعومة بعد.</p>
+        <label id="video-url-label" for="video-url">الرابط المراد فحصه</label>
         <input id="video-url" type="url" placeholder="https://…" autocomplete="url" />
-        <button class="primary" id="analyze" type="button" disabled>تحليل الرابط — قيد التطوير</button>
+        <button class="primary" id="analyze" type="button">تحليل الفيديو</button>
+        <div id="video-results" hidden>
+          <p id="video-title"></p>
+          <label for="video-format" id="video-format-label">الجودة والصيغة</label>
+          <select id="video-format" style="width:100%;padding:10px;border-radius:8px;background:#0d1724;color:#e8eef8;border:1px solid #344961"></select>
+          <label for="video-subtitle">الترجمة / Subtitles</label><select id="video-subtitle" style="width:100%;padding:10px;border-radius:8px;background:#0d1724;color:#e8eef8;border:1px solid #344961"></select><p id="video-subtitles" class="hint"></p>
+          <p class="hint" id="video-engine-note">سيتم تنزيل الصيغة المحددة. تُحفظ الترجمة كملف جانبي عند توفرها.</p>
+        </div>
+        <label for="video-filename">اسم الملف المحفوظ</label>
+        <input id="video-filename" type="text" placeholder="video.mp4" autocomplete="off" />
+        <div class="destination-row"><button id="choose-video-folder" type="button">اختيار مجلد حفظ الفيديو</button><span id="video-destination-path">Downloads</span></div>
+        <button class="primary" id="download-video" type="button" disabled>تنزيل الفيديو</button>
       </section>
       <p id="status" role="status" aria-live="polite">جاهز. تُحفظ الملفات في مجلد التنزيلات في Windows.</p>
       <section class="progress-wrap" aria-label="Download progress">
         <div class="progress-head"><span id="progress-label">التقدم</span><strong id="progress-text">0%</strong></div>
         <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-bar"></div></div>
-        <div class="progress-meta"><span><span id="speed-label">السرعة</span>: <strong id="speed-value">0 B/s</strong></span><span><span id="downloaded-label">تم تنزيل</span>: <strong id="downloaded-value">0 B</strong></span></div>
+        <div class="progress-meta"><span><span id="speed-label">السرعة</span>: <strong id="speed-value">0 B/s</strong></span><span><span id="average-speed-label">المتوسط</span>: <strong id="average-speed-value">0 B/s</strong></span><span><span id="eta-label">الوقت المتبقي</span>: <strong id="eta-value">—</strong></span><span><span id="downloaded-label">تم تنزيل</span>: <strong id="downloaded-value">0 B</strong></span></div>
       </section>
       <section class="tasks"><h2 id="tasks-heading">التنزيلات</h2><div id="task-list" aria-live="polite"></div></section>
-      <p class="foot" id="footnote">يدعم التنزيل المتوازي عندما يسمح الخادم بذلك. الإيقاف والاستئناف واستعادة المهام وتحليل الفيديو ستضاف في المراحل التالية.</p>
+      <p class="foot" id="footnote">يلتقط البرنامج روابط HTTP وHTTPS المنسوخة دون بدء التنزيل تلقائياً. فحص الرابط يدعم الروابط المباشرة؛ تحليل مواقع الفيديو واختيار الجودات ما زال قيد التطوير.</p>
     </main>
   </body>
 </html>

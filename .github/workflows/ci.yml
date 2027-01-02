@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
 
@@ -17,6 +17,10 @@ jobs:
         uses: actions/checkout@v4
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
+      # Provision the exact media binaries referenced by Tauri resources.
+      - name: Download and verify media tools
+        shell: pwsh
+        run: .github/scripts/download-media-tools.ps1
       - name: Check workspace
         run: cargo check --workspace
       - name: Run focused unit tests

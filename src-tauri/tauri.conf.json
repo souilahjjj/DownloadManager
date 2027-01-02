@@ -33,6 +33,17 @@
     "category": "Utility",
     "icon": [
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/installer-hooks.nsh"
+      }
+    },
+    "resources": {
+      "binaries/yt-dlp.exe": "yt-dlp.exe",
+      "binaries/ffmpeg.exe": "ffmpeg.exe",
+      "licenses/COPYING.LGPLv2.1": "COPYING.LGPLv2.1",
+      "licenses/yt-dlp-LICENSE": "yt-dlp-LICENSE"
+    }
   }
 }
