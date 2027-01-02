@@ -140,15 +140,18 @@ async function checkClipboard() {
 }
 
 languageToggle.addEventListener("click", () => applyLanguage(language === "ar" ? "en" : "ar"));
-document.getElementById("choose-folder").addEventListener("click", async () => {
+async function chooseDestination() {
   try {
     const selected = await window.__TAURI__.dialog.open({ directory: true, multiple: false });
     if (typeof selected === "string" && selected) {
       destinationDir = selected;
       document.getElementById("destination-path").textContent = selected;
+      document.getElementById("video-destination-path").textContent = selected;
     }
   } catch (error) { setStatus("failed", String(error)); }
-});
+}
+document.getElementById("choose-folder").addEventListener("click", chooseDestination);
+document.getElementById("choose-video-folder").addEventListener("click", chooseDestination);
 fileTab.addEventListener("click", () => selectMode("file"));
 videoTab.addEventListener("click", () => selectMode("video"));
 
@@ -170,6 +173,10 @@ document.getElementById("analyze").addEventListener("click", async () => {
     const info = await window.__TAURI__.core.invoke("inspect_video_url", { url: rawUrl });
     document.getElementById("video-results").hidden = false;
     document.getElementById("video-title").textContent = info.title;
+    const videoDownloadButton = document.getElementById("download-video");
+    videoDownloadButton.disabled = true;
+    const videoFilename = document.getElementById("video-filename");
+    if (!videoFilename.value.trim()) videoFilename.value = (info.title || "video").replace(/[\\/:*?"<>|\\x00-\\x1f]/g, "_").slice(0, 140);
     const select = document.getElementById("video-format");
     select.replaceChildren();
     for (const format of info.formats.filter(item => item.hasVideo || item.hasAudio)) {
@@ -194,6 +201,7 @@ document.getElementById("analyze").addEventListener("click", async () => {
       subtitleSelect.append(option);
     }
     document.getElementById("video-subtitles").textContent = (language === "ar" ? "الترجمات المتاحة: " : "Available subtitles: ") + (langs.join(", ") || (language === "ar" ? "لا توجد" : "none"));
+    videoDownloadButton.disabled = select.options.length === 0;
     setStatus("linkReady", ` · ${info.formats.length} ${language === "ar" ? "صيغة متاحة" : "formats found"}`);
   } catch (error) {
     setStatus("failed", String(error));
@@ -214,7 +222,9 @@ document.getElementById("download-video").addEventListener("click", async () => 
     const title = document.getElementById("video-title").textContent || "video";
     const safeTitle = title.split("").map(c => ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"].includes(c) ? "_" : c).join("").slice(0, 140) || "video";
     const ext = select.selectedOptions[0]?.dataset.outputExt || "mp4";
-    const fileName = safeTitle + "." + ext;
+    let fileName = document.getElementById("video-filename").value.trim() || (safeTitle + "." + ext);
+    fileName = fileName.replace(/[\\/:*?"<>|\\x00-\\x1f]/g, "_").slice(0, 180);
+    if (!/\\.[A-Za-z0-9]{2,5}$/.test(fileName)) fileName += "." + ext;
     const taskId = await window.__TAURI__.core.invoke("start_video_download", {
       url: rawUrl,
       fileName,
@@ -416,6 +426,7 @@ applyLanguage(savedLanguage);
 window.__TAURI__.core.invoke("default_download_dir").then(path => {
   if (!destinationDir) destinationDir = path;
   document.getElementById("destination-path").textContent = destinationDir;
+  document.getElementById("video-destination-path").textContent = destinationDir;
 }).catch(() => {});
 refreshTasks();
 checkClipboard();
