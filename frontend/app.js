@@ -277,7 +277,16 @@ startButton.addEventListener("click", async () => {
   }
 });
 
-function formatDuration(seconds) {\n  if (!Number.isFinite(seconds) || seconds < 0) return "—";\n  const total = Math.ceil(seconds);\n  const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), secs = total % 60;\n  if (hours) return language === "ar" ? `${hours} س ${minutes} د` : `${hours}h ${minutes}m`;\n  if (minutes) return language === "ar" ? `${minutes} د ${secs} ث` : `${minutes}m ${secs}s`;\n  return language === "ar" ? `${secs} ث` : `${secs}s`;\n}\n\nfunction formatBytes(value) {
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const total = Math.ceil(seconds);
+  const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), secs = total % 60;
+  if (hours) return language === "ar" ? `${hours} س ${minutes} د` : `${hours}h ${minutes}m`;
+  if (minutes) return language === "ar" ? `${minutes} د ${secs} ث` : `${minutes}m ${secs}s`;
+  return language === "ar" ? `${secs} ث` : `${secs}s`;
+}
+
+function formatBytes(value) {
   if (!Number.isFinite(value) || value < 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let amount = value, unit = 0;
