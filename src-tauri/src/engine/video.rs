@@ -135,10 +135,16 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
    .ok_or_else(|| "FFmpeg is missing. Rebuild or reinstall the application to enable high-quality video merging.".to_string())?;
   command.arg("--ffmpeg-location").arg(ffmpeg).arg("--merge-output-format").arg("mkv");
  }
- command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--concurrent-fragments").arg("8").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+ command.arg("--no-playlist").arg("--newline").arg("--continue").arg("--no-overwrites").arg("--concurrent-fragments").arg("8").arg("--format").arg(format_id).arg("--output").arg(destination).arg("--progress-template").arg("download:DM_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s")
+  .arg("--retries").arg("10").arg("--fragment-retries").arg("10").arg("--socket-timeout").arg("30").arg("--").arg(parsed.as_str()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
  if let Some(language)=subtitle_lang.filter(|s| !s.is_empty()) {
   if language.len()>32 || !language.bytes().all(|b| b.is_ascii_alphanumeric() || b==45 || b==95) { return Err("Invalid subtitle language selection.".into()); }
   command.arg("--write-subs").arg("--write-auto-subs").arg("--sub-langs").arg(language).arg("--sub-format").arg("best");
+ }
+ #[cfg(windows)]
+ {
+  use std::os::windows::process::CommandExt;
+  command.as_std_mut().creation_flags(0x08000000);
  }
  let mut child=command.spawn().map_err(|e|format!("Could not start yt-dlp: {e}"))?;
  let stdout=child.stdout.take().ok_or_else(||"Could not read media engine progress.".to_string())?;
@@ -154,8 +160,10 @@ pub async fn download(url: &str, format_id: &str, subtitle_lang: Option<&str>, d
   if let Some(values)=line.strip_prefix("DM_PROGRESS:") {
    let mut p=values.split('|');
    let d=p.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
-   let t=p.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
-   progress(d,t);
+   let exact=p.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
+   let estimate=p.next().and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
+   let total=if exact>0 {exact} else {estimate};
+   progress(d,total);
   }
  }
  let status=child.wait().await.map_err(|e|format!("Could not wait for media engine: {e}"))?;

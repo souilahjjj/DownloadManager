@@ -26,7 +26,7 @@ const messages = {
     downloading: "جارٍ التحميل…", complete: "اكتمل التنزيل: ",
     failed: "فشل التنزيل: ",
     foot: "يلتقط البرنامج روابط HTTP وHTTPS دون بدء التنزيل تلقائياً، ويدعم تحليل مواقع الفيديو واختيار الصيغ ودمج الصوت والفيديو عبر FFmpeg؛ يختلف الدعم حسب الموقع.",
-    progress: "التقدم", speed: "السرعة", averageSpeed: "المتوسط", downloaded: "تم تنزيل",
+    progress: "التقدم", speed: "السرعة", averageSpeed: "المتوسط", eta: "الوقت المتبقي", downloaded: "تم تنزيل",
     chooseFolder: "اختيار مجلد الحفظ", defaultFolder: "Downloads",
     switch: "English", tasks: "التنزيلات", langName: "ar"
   },
@@ -47,7 +47,7 @@ const messages = {
     downloading: "Downloading…", complete: "Download complete: ",
     failed: "Download failed: ",
     foot: "The app detects copied HTTP and HTTPS links without auto-starting downloads. Video sites can be inspected with yt-dlp, formats selected, and separate audio/video streams merged with FFmpeg; support varies by site.",
-    progress: "Progress", speed: "Speed", averageSpeed: "Average", downloaded: "Downloaded",
+    progress: "Progress", speed: "Speed", averageSpeed: "Average", eta: "Time left", downloaded: "Downloaded",
     chooseFolder: "Choose save folder", defaultFolder: "Downloads",
     switch: "العربية", tasks: "Downloads", langName: "en"
   }
@@ -92,6 +92,7 @@ function applyLanguage(nextLanguage) {
   document.getElementById("speed-label").textContent = t("speed");
   document.getElementById("average-speed-label").textContent = t("averageSpeed");
   document.getElementById("downloaded-label").textContent = t("downloaded");
+  document.getElementById("eta-label").textContent = t("eta");
   document.getElementById("choose-folder").textContent = t("chooseFolder");
   document.getElementById("destination-path").textContent = destinationDir || t("defaultFolder");
   try { localStorage.setItem("download-manager-language", language); } catch { /* Storage may be unavailable. */ }
@@ -276,7 +277,7 @@ startButton.addEventListener("click", async () => {
   }
 });
 
-function formatBytes(value) {
+function formatDuration(seconds) {\n  if (!Number.isFinite(seconds) || seconds < 0) return "—";\n  const total = Math.ceil(seconds);\n  const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), secs = total % 60;\n  if (hours) return language === "ar" ? `${hours} س ${minutes} د` : `${hours}h ${minutes}m`;\n  if (minutes) return language === "ar" ? `${minutes} د ${secs} ث` : `${minutes}m ${secs}s`;\n  return language === "ar" ? `${secs} ث` : `${secs}s`;\n}\n\nfunction formatBytes(value) {
   if (!Number.isFinite(value) || value < 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let amount = value, unit = 0;
@@ -393,13 +394,13 @@ window.__TAURI__.event.listen("download-task-updated", event => {
 window.__TAURI__.event.listen("download-progress", event => {
   const data = event.payload;
   if (!data || typeof data !== "object") return;
-  refreshTasks();
   const now = Date.now();
   const sample = speedSamples.get(data.id) || {
     startedAt: now,
     initialBytes: data.downloaded,
     lastAt: now,
     lastBytes: data.downloaded,
+    lastUiAt: 0,
     current: 0
   };
   const elapsed = (now - sample.lastAt) / 1000;
@@ -411,12 +412,15 @@ window.__TAURI__.event.listen("download-progress", event => {
   const totalElapsed = Math.max(0.001, (now - sample.startedAt) / 1000);
   const average = Math.max(0, data.downloaded - sample.initialBytes) / totalElapsed;
   speedSamples.set(data.id, sample);
+  if (now - sample.lastUiAt < 200) return;
+  sample.lastUiAt = now;
   const percent = data.total > 0 ? Math.min(100, data.downloaded / data.total * 100) : 0;
   document.getElementById("progress-bar").style.width = `${percent}%`;
   document.querySelector(".track").setAttribute("aria-valuenow", String(Math.round(percent)));
   document.getElementById("progress-text").textContent = data.total > 0 ? `${percent.toFixed(1)}%` : "—";
   document.getElementById("speed-value").textContent = `${formatBytes(sample.current)}/s`;
   document.getElementById("average-speed-value").textContent = `${formatBytes(average)}/s`;
+  document.getElementById("eta-value").textContent = data.total > data.downloaded && sample.current > 0 ? formatDuration((data.total - data.downloaded) / sample.current) : "—";
   document.getElementById("downloaded-value").textContent = data.total > 0 ? `${formatBytes(data.downloaded)} / ${formatBytes(data.total)}` : formatBytes(data.downloaded);
 });
 
